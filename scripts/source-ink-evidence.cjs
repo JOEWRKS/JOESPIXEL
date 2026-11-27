@@ -9,6 +9,11 @@
 // When the caller supplies inkSupport, it must also carry the raw-ink support
 // used for subcell source bridges (nearest palette entry is the stroke's ink
 // family, or a measured ink/fill antialias mixture) for that pigment.
+// A ridge is the darkest point of its cross-section: nothing between the pixel
+// and either flank sample may be darker than it by more than 8. Flanks are
+// sampled up to two cells away, so without this the mid-tone band of a ring
+// (lamp rim: ink, grey band, ink) counts as a ridge between the background
+// and the lens beyond both inks, and its edge rows join the two rings.
 function reconcileSourceInk(source,mask,pigment,step,protectedSource,inkSupport=null){
  const w=source.width,h=source.height,N=w*h,lum=new Float32Array(N);for(let p=0;p<N;p++){const k=p*4;lum[p]=.2126*source.data[k]+.7152*source.data[k+1]+.0722*source.data[k+2];}
  const near=(p,diag=true)=>{const x=p%w,y=Math.floor(p/w),out=[];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if((dx||dy)&&(diag||!dx||!dy)&&x+dx>=0&&x+dx<w&&y+dy>=0&&y+dy<h)out.push((y+dy)*w+x+dx);return out;};
@@ -16,7 +21,8 @@ function reconcileSourceInk(source,mask,pigment,step,protectedSource,inkSupport=
  const distance=new Int16Array(N).fill(-1),origin=new Uint32Array(N),queue=[];for(const p of mask){distance[p]=0;origin[p]=pigment[p];queue.push(p);}const radius=Math.max(2,Math.ceil(step*3));for(let i=0;i<queue.length;i++)if(distance[queue[i]]<radius)for(const q of near(queue[i]))if(distance[q]<0&&!protectedSource(q)){distance[q]=distance[queue[i]]+1;origin[q]=origin[queue[i]];queue.push(q);}
  const evidence=new Set(),directions=[[1,0],[0,1],[1,1],[1,-1]];
  for(const p of queue){if(mask.has(p)||protectedSource(p)||inkSupport&&!inkSupport(p,origin[p]))continue;const x=p%w,y=Math.floor(p/w);let ridge=false;
-  for(const[dx,dy]of directions){for(let r=2;r<=Math.ceil(step*2);r++){const ax=x+dx*r,ay=y+dy*r,bx=x-dx*r,by=y-dy*r;if(Math.min(ax,bx)<0||Math.max(ax,bx)>=w||Math.min(ay,by)<0||Math.max(ay,by)>=h)continue;const a=ay*w+ax,b=by*w+bx;const flank=Math.min(lum[a],lum[b]);if(flank-lum[p]>=24&&Math.abs(lum[a]-lum[b])<95&&lum[p]-pigmentLum(origin[p])<=flank-lum[p]){ridge=true;break;}}if(ridge)break;}
+  for(const[dx,dy]of directions){let lowA=Infinity,lowB=Infinity;for(let r=1;r<=Math.ceil(step*2);r++){const ax=x+dx*r,ay=y+dy*r,bx=x-dx*r,by=y-dy*r;if(Math.min(ax,bx)<0||Math.max(ax,bx)>=w||Math.min(ay,by)<0||Math.max(ay,by)>=h)break;const a=ay*w+ax,b=by*w+bx;
+   if(Math.min(lowA,lowB)<lum[p]-8)break;const flank=Math.min(lum[a],lum[b]);if(r>=2&&flank-lum[p]>=24&&Math.abs(lum[a]-lum[b])<95&&lum[p]-pigmentLum(origin[p])<=flank-lum[p]){ridge=true;break;}lowA=Math.min(lowA,lum[a]);lowB=Math.min(lowB,lum[b]);}if(ridge)break;}
   if(ridge)evidence.add(p);
  }
  const visited=new Set(),intervals=[],ambiguous=[];

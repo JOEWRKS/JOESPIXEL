@@ -59,6 +59,12 @@ test('a flat area far from every palette colour is reported, not painted silentl
  const s=image((x,y)=>x>=6&&x<12&&y>=3&&y<9?[228,183,119]:[160,90,54]),r=derive(s,palette,materials,{flat:6,minArea:16});
  assert.equal(r.offPaletteFlatAreas.length,1);assert.deepEqual(r.offPaletteFlatAreas[0].bbox,[7,4,10,7]);assert(r.offPaletteFlatAreas[0].distance>40);
 });
+test('a flat tone about 20 from its nearest palette colour is reported',()=>{
+ // A missing shade (a darker hair or steel tone) sits 19-34 from the nearest entry; the old 40
+ // threshold let it fall silently onto the nearest colour, often the outline ink.
+ const s=image((x,y)=>x>=6&&x<12&&y>=3&&y<9?[178,100,54]:[255,255,255]),r=derive(s,palette,materials,{flat:6,minArea:16});
+ assert.equal(r.offPaletteFlatAreas.length,1);assert.equal(r.offPaletteFlatAreas[0].distance,21);
+});
 test('a declared line material continues along a thin seam; its thick edges do not grow',()=>{
  // Thick flat ink band x0-5 (seeds ink) with a soft one-sided edge at x6, then leather; a 3px
  // seam at y5-7 runs from the band into the leather. Its core is never flat.
@@ -68,6 +74,56 @@ test('a declared line material continues along a thin seam; its thick edges do n
  for(let x=7;x<20;x++)assert.equal(label(r,x,6),'ink','seam core '+x);
  assert.equal(label(r,6,2),label(plain,6,2),'one-sided edge of the thick band is unchanged');assert.equal(label(r,14,9),'leather');assert(r.lineContinuityPixels>0);
  assert.throws(()=>derive(s,palette,materials.map(m=>m.material==='ink'?{...m,line:'yes'}:m)),/line must be true/);
+});
+test('a shared-colour streak touching an outline joins the listing material behind its ramp',()=>{
+ // Flat ink band x0-8, a light streak (shared by leather and hair) x9-11 directly against it, one
+ // antialias ramp column, then leather. The plain flood reaches the streak from the ink first.
+ const s=image((x,y)=>x<9?[32,32,32]:x<12?[240,240,240]:x===12?[200,165,145]:[160,90,54]);
+ const r=derive(s,palette,materials,{flat:6});
+ assert.equal(label(r,10,5),'leather');assert.equal(r.sharedAreasToListingMaterial.length,1);assert.equal(r.sharedAreasToListingMaterial[0].material,'leather');
+});
+test('a flat area whose dominant tone is shared is not carried off by a minority unshared vote',()=>{
+ // Light disc inside leather: three quarters nearest the shared #F0F0F0, one quarter nearer the
+ // white background. Voting only unshared pixels would hand the disc to the background.
+ const s=image((x,y)=>x>=8&&x<14&&y>=3&&y<9?((x+y)%4===0?[249,249,249]:[244,244,244]):[160,90,54]);
+ const r=derive(s,palette,materials,{flat:16});
+ for(const [x,y] of [[9,4],[10,5],[12,7]])assert.equal(label(r,x,y),'leather',x+','+y);
+});
+test('a material whose colours are all shared needs position marks',()=>{
+ const s=image((x,y)=>x>=8&&x<14&&y>=3&&y<9?[240,240,240]:x>=16&&x<20&&y>=3&&y<9?[240,240,240]:[160,90,54]);
+ const eye={material:'eye-white',colors:['#F0F0F0'],baseColor:'#F0F0F0'};
+ assert.throws(()=>derive(s,palette,[...materials,eye],{flat:6}),/no unshared colour or lineMarks/);
+ const marked={...eye,lineMarks:[{name:'eye white',sourceRegion:[8,3,6,6],samples:[[240,240,240]],contextSamples:[[160,90,54]],observation:'Eye white the same white as a highlight elsewhere.'}]};
+ const r=derive(s,palette,[...materials,marked],{flat:6});
+ assert.equal(label(r,10,5),'eye-white');assert.equal(label(r,17,5),'leather','the same white elsewhere follows its surroundings');
+});
+test('a dark fill strip is not chained into the outline through its smooth antialias ramp',()=>{
+ // ink x0-9 | six-step ramp (each step under the flat threshold) | dark green strip x16-39.
+ // The old step-only flood made one area of all three and its ink majority painted the strip ink.
+ const pal=parsePalette({colors:['#FFFFFF','#0E1209','#1D301A']}),ramp=t=>[14,18,9].map((v,c)=>Math.round(v+([29,48,26][c]-v)*t));
+ const wide=paint=>{const s=new PNG({width:40,height:H});for(let y=0;y<H;y++)for(let x=0;x<40;x++)s.data.set([...paint(x,y),255],(y*40+x)*4);return s;};
+ const s=wide(x=>x<10?ramp(0):x<16?ramp((x-9)/7):ramp(1));
+ const mats=[{material:'background',colors:['#FFFFFF'],baseColor:'#FFFFFF'},{material:'ink',colors:['#0E1209'],baseColor:'#0E1209',line:true},{material:'cloak',colors:['#1D301A'],baseColor:'#1D301A'}];
+ const r=derive(s,pal,mats,{flat:12});
+ for(const x of [18,28,38])assert.equal(label(r,x,5),'cloak','strip '+x);assert.equal(label(r,3,5),'ink');assert.equal(r.thinAreasJoinedToLine.length,0);
+});
+test('a line-thin stretch of outline whose colour drifts nearer a fill tone stays with the line',()=>{
+ // A 4 px outline on white whose colour drifts from the ink (x<8) to a shoe-shadow brown-black
+ // (x>=14) in small steps: the brown stretch is the same line, not a shoe.
+ const pal=parsePalette({colors:['#FFFFFF','#160A15','#26110F','#65372D']}),drift=t=>[22,10,21].map((v,c)=>Math.round(v+([38,17,15][c]-v)*t));
+ const s=image((x,y)=>y<4||y>7?[255,255,255]:x<8?drift(0):x<14?drift((x-7)/7):drift(1));
+ const mats=[{material:'background',colors:['#FFFFFF'],baseColor:'#FFFFFF'},{material:'ink',colors:['#160A15'],baseColor:'#160A15',line:true},{material:'shoes',colors:['#26110F','#65372D'],baseColor:'#65372D'}];
+ const r=derive(s,pal,mats,{flat:12});
+ for(const x of [2,16,22])assert.equal(label(r,x,5),'ink','line '+x);assert.equal(r.thinAreasJoinedToLine.length,1);
+});
+test('a thin dark fill strip between two outlines stays a fill',()=>{
+ // ink x0-5 | ramp | 5 px dark brown strip x9-13 | ramp | ink x17-23: thin and chained to the ink,
+ // but not darker than what lies beside it, so it is not an outline stretch.
+ const pal=parsePalette({colors:['#FFFFFF','#1A120E','#291913','#653F31']}),mix=t=>[26,18,14].map((v,c)=>Math.round(v+([41,25,19][c]-v)*t));
+ const s=image(x=>x<6||x>16?mix(0):x<9?mix((x-5)/3):x>13?mix((17-x)/3):mix(1));
+ const mats=[{material:'background',colors:['#FFFFFF'],baseColor:'#FFFFFF'},{material:'ink',colors:['#1A120E'],baseColor:'#1A120E',line:true},{material:'brown',colors:['#291913','#653F31'],baseColor:'#653F31'}];
+ const r=derive(s,pal,mats,{flat:12});
+ for(const x of [10,12])assert.equal(label(r,x,5),'brown','strip '+x);assert.equal(r.thinAreasJoinedToLine.length,0);
 });
 test('capacity probe keeps the same canvas and writes one-dot ink on the exterior',()=>{
  const s=image((x,y)=>x>=6&&x<18&&y>=3&&y<9?[160,90,54]:[255,255,255]);

@@ -70,7 +70,11 @@ function enclosedBackgroundGuards(image,background,radius=2){
  for(let i=0;i<queue.length;i++){const p=queue[i],x=p%width,y=Math.floor(p/width);if(x)offer(p-1);if(x+1<width)offer(p+1);if(y)offer(p-width);if(y+1<height)offer(p+width);}
  const guards=new Set();for(const p of backgroundCells)if(!exterior.has(p)){const x=p%width,y=Math.floor(p/width);for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++)if(x+dx>=0&&x+dx<width&&y+dy>=0&&y+dy<height)guards.add((y+dy)*width+x+dx);}return guards;
 }
-function layoutCurveFlow(paths,width,height,locked,config,protectedSpaces=new Set()){
+// support (optional): per native cell, how much source ink falls in it. Smoothing judges only the
+// staircase; without this a bulging contour is pulled onto its chord, a full cell off the source
+// line, and the vacated cell is refilled with the neighbouring material. A smoothed path may move
+// within the source stroke band but never onto a cell that holds no source ink at all.
+function layoutCurveFlow(paths,width,height,locked,config,protectedSpaces=new Set(),support=null){
  if(config?.version!==1||config.method!=='anchored-source-curve')throw Error('Explicit anchored source-curve policy required');
  const counts=new Map(),sets=paths.map(p=>rasterSet(p,width,height,locked));for(const set of sets)for(const p of set)counts.set(p,(counts.get(p)||0)+1);
  const current=new Set(counts.keys()),result=paths.slice(),records=[];
@@ -80,6 +84,7 @@ function layoutCurveFlow(paths,width,height,locked,config,protectedSpaces=new Se
   const before=elbowEnergy(paths[i],anchors),after=elbowEnergy(allocated,anchors);if(after>=before)continue;
   const old=sets[i],next=rasterSet(allocated,width,height,locked),removed=[...old].filter(p=>!next.has(p)),added=[...next].filter(p=>!old.has(p));if(!removed.length&&!added.length)continue;
   if(anchors.some(([x,y])=>old.has(Math.floor(y)*width+Math.floor(x))&&!next.has(Math.floor(y)*width+Math.floor(x)))){records.push({path:i,before,after,accepted:false,reason:'source corner anchor'});continue;}
+  if(support&&added.some(p=>!support[p])){records.push({path:i,before,after,maxMove:fit.maxMove,anchors:anchors.length,accepted:false,reason:'source support'});continue;}
   if([...removed,...added].some(p=>protectedSpaces.has(p))){records.push({path:i,before,after,maxMove:fit.maxMove,anchors:anchors.length,accepted:false,reason:'source negative-space clearance'});continue;}
   const xs=[...old,...next].map(p=>p%width),ys=[...old,...next].map(p=>Math.floor(p/width)),box=[Math.max(0,Math.min(...xs)-2),Math.max(0,Math.min(...ys)-2),Math.min(width-1,Math.max(...xs)+2),Math.min(height-1,Math.max(...ys)+2)];
   const trial=new Set(current);for(const p of removed)if(counts.get(p)===1)trial.delete(p);for(const p of added)trial.add(p);

@@ -249,7 +249,7 @@ function buildNative(PNG, source, palette, width, height, background, sampling =
     emit('required-forms',built.image,forms.report);
     if(forms.report.unresolved.length)throw Error('Required source forms unresolved: '+forms.report.unresolved.map(name=>{
       const r=forms.report.features.find(r=>r.name===name);
-      return name+(r?.action?' ('+r.action+(r.edges?' at '+r.edges.join('/')+' edge of sourceRegion; see input-contract contextSamples':'')+')':'');
+      return name+(r?.action?' ('+r.action+(r.edges?' at '+r.edges.join('/')+' edge of sourceRegion; see input-contract contextSamples':'')+(r.reason?': '+r.reason:'')+')':'');
     }).join(', '));
   }
   // Required forms must be owned by the outline route. joint-source-band takes
@@ -269,6 +269,10 @@ function buildNative(PNG, source, palette, width, height, background, sampling =
     if(outlinePolicy.layout==='joint-source-band'){
       const owned=require('./raster-owned-stroke-bands.cjs');
       const ownership=require('./eye-plane-policy.cjs').eyeOwnership(source,eyePolicy,width,height);
+      // Constructed eyes may close an open side with a contour cell whose centre lies just
+      // outside the observed polygon. Every cell the eye stage wrote is the eye's; a later
+      // outline pass must not repaint it (the saved eye audit replays the same cells).
+      for(const e of eyes.report.eyes??[])for(const p of e.cells??[])ownership.cells.add(p);
       // Search rectangles locate a feature; only its actual pigment and
       // touched grid cells belong to it. This matches material exceptions.
       // Protection stops the exterior owner, never the stroke's own verification.

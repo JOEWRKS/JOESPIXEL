@@ -30,6 +30,12 @@ const band=(stripe)=>{const im=new PNG({width:64,height:36}),mask=new Set(),pigm
  for(let x=8;x<57;x++){for(const y of [10,11,12,22,23,24]){const p=y*64+x;im.data.writeUInt32BE(ink,p*4);mask.add(p);pigment[p]=ink;}for(let y=13;y<22;y++)im.data.writeUInt32BE(x>=30&&x<36?stripe:0xe6e6e6ff,(y*64+x)*4);}
  return {im,mask,pigment};};
 test('a shade stripe nearer the material than the ink does not join two strokes',()=>{const t=band(0xaaaaaaff),r=reconcileSourceInk(t.im,t.mask,t.pigment,4,()=>false);assert.equal(r.addedSourcePixels-r.fringeSourcePixels.length,0);for(let y=14;y<21;y++)assert(!t.mask.has(y*64+32));});
+test('the mid-tone band between two inks is a peak, not a ridge, even with light beyond both',()=>{
+ // white | ink y14-16 | grey band y17-20 | ink y21-23 | white: two-cell flank samples from the band
+ // reach the white on both sides, but the band is lighter than the inks it sits between.
+ const im=new PNG({width:64,height:48}),mask=new Set(),pigment=new Uint32Array(64*48);for(let p=0;p<64*48;p++){const y=Math.floor(p/64),v=y>=14&&y<=16||y>=21&&y<=23?0x222222ff:y>=17&&y<=20?0x5a5a5aff:0xffffffff;im.data.writeUInt32BE(v,p*4);if(v===0x222222ff){mask.add(p);pigment[p]=v;}}
+ const r=reconcileSourceInk(im,mask,pigment,4,()=>false);assert.equal(r.intervals.length,0);for(let y=17;y<=20;y++)assert(!mask.has(y*64+32),'band row '+y);
+});
 test('a dark stripe joins only when the caller confirms raw ink support',()=>{
  const t=band(0x303030ff);reconcileSourceInk(t.im,t.mask,t.pigment,4,()=>false);assert(t.mask.has(17*64+32),'ink-dark stripe is continuity evidence');
  const u=band(0x303030ff);reconcileSourceInk(u.im,u.mask,u.pigment,4,()=>false,()=>false);assert(!u.mask.has(17*64+32),'no support, no bridge');

@@ -20,4 +20,14 @@ const {digitizeCurve}=require('./source-curve-flow.cjs');
 test('steep smooth line uses one cell per row instead of crossing spurs',()=>{const p=[[10.5,4.5],[15.5,25.5]],out=digitizeCurve(p),rows=new Map();for(const [x,y]of out){if(!rows.has(y))rows.set(y,new Set());rows.get(y).add(x);}assert([...rows.values()].every(r=>r.size===1));assert.equal(rows.size,22);});
 test('curve allocation does not depend on artificial segment count',()=>{const a=[10.5,4.5],b=[15.5,25.5],dense=Array.from({length:43},(_,i)=>[a[0]+(b[0]-a[0])*i/42,a[1]+(b[1]-a[1])*i/42]);assert.deepEqual(digitizeCurve(dense),digitizeCurve([a,b]));});
 test('digital allocation is reversible and remains eight-connected',()=>{const p=fitSourceCurve(stairs).fitted,a=digitizeCurve(p),b=digitizeCurve([...p].reverse()).reverse();assert.deepEqual(a,b);for(let i=1;i<a.length;i++)assert(Math.max(Math.abs(a[i][0]-a[i-1][0]),Math.abs(a[i][1]-a[i-1][1]))<=1);});
+test('smoothing never moves the line onto a cell with no source ink',()=>{
+ // A bulging contour pulled onto its chord leaves the source stroke; the vacated cell is then
+ // refilled with the neighbouring material (chef sleeve, watering-can rim in the 10-case control).
+ const free=layoutCurveFlow([stairs],W,H,locked,config);assert(free.report.accepted>0);
+ const onlyOriginal=new Float32Array(W*H);for(const p of cells([stairs]))onlyOriginal[p]=1;
+ const guarded=layoutCurveFlow([stairs],W,H,locked,config,new Set(),onlyOriginal);
+ assert.equal(guarded.report.accepted,0);assert(guarded.report.records.some(r=>r.reason==='source support'));assert.deepEqual([...cells(guarded.paths)],[...cells([stairs])]);
+ const band=new Float32Array(W*H).fill(1),wide=layoutCurveFlow([stairs],W,H,locked,config,new Set(),band);
+ assert.equal(wide.report.accepted,free.report.accepted,'inside the source band smoothing is unchanged');
+});
 console.log(JSON.stringify({tests,status:'PASS',scope:'Curve geometry and guards, not automatic visual approval'}));
