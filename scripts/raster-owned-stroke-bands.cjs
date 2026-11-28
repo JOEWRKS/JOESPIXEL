@@ -115,9 +115,10 @@ function fillJunctionCentres(input,w,h,{inkArea,fixed=()=>false,isBackground=()=
  }
  return {cells,centres};
 }
-function joint(PNG,source,base,palette,policy,material,features,sharedLabels,trace=null,completeExterior=true,inkSnap=3){
- // inkSnap bits: 1 snaps dots onto source ink, 2 fills junction centres; 0 is neither (the region reference).
- inkSnap=inkSnap===true?3:inkSnap===false?0:inkSnap;
+function joint(PNG,source,base,palette,policy,material,features,sharedLabels,trace=null,completeExterior=true,inkSnap=7){
+ // inkSnap bits: 1 snaps dots onto source ink, 2 fills junction centres, 4 also snaps the region reference
+ // (which decides the silhouette); 0 is none. Retries drop 4 first, then 2, then 1.
+ inkSnap=inkSnap===true?7:inkSnap===false?0:inkSnap;
  const args=[PNG,source,base,palette,policy,material,features,sharedLabels,trace,completeExterior];
  assertOwnedStrokePolicy(policy,palette);
  const phase=policy.curveFlow?'outline-curve':'outline-reference';
@@ -268,7 +269,7 @@ function joint(PNG,source,base,palette,policy,material,features,sharedLabels,tra
  // Resolve the source's region sides before transferring the complete ink
  // cross-section. Width allocation may replace ink with its adjacent fill,
  // but cannot use the moved line as evidence to re-flood a hair gap.
- const regionReference=completeExterior?joint(PNG,source,base,palette,policy,material,features,sharedLabels,null,false,false):null;
+ const regionReference=completeExterior?joint(PNG,source,base,palette,policy,material,features,sharedLabels,null,false,inkSnap&4?1:0):null;
  const narrowStrokes=new Set([...narrow].filter(p=>exteriorPlan.sourceFill[p]<0));
  const rawPaths=traceStrokePaths(narrowStrokes,sw,sh,p=>[(p%sw+.5)/step,(Math.floor(p/sw)+.5)/step],1/step,.35);
  const flowTools=policy.curveFlow?require('./source-curve-flow.cjs'):null;
@@ -283,7 +284,10 @@ function joint(PNG,source,base,palette,policy,material,features,sharedLabels,tra
  // topology. Reject the whole proposed displacement if its composed render
  // fails, retaining the independently rendered source layout only when all
  // of its ordinary saved-stroke checks also pass. The attempt remains recorded.
- const retainSourceLayout=(reason,rejectedTopology)=>{
+ const retainSourceLayout=(reason,rejectedTopology,retryReference=true)=>{
+  // A curve rejected against a snapped region reference is first retried with the reference unsnapped
+  // (round 9: courier kept its snaps but lost all six accepted curves to this fallback).
+  if(retryReference&&inkSnap&4){const retry=joint(...args,inkSnap&3);(retry.report.inkSnapRejections??=[]).unshift({level:inkSnap,reason:'curve rejected with snapped region reference: '+reason});retry.report.inkSnapRejection=retry.report.inkSnapRejections[0];return retry;}
   const result=curveReferenceResult,referenceTopology=result.report.topology;
   result.report.curveFlowRequired=true;
   result.report.curveFlow={...curveFlow.report,attemptedAccepted:curveFlow.report.accepted,accepted:0,
@@ -347,7 +351,9 @@ function joint(PNG,source,base,palette,policy,material,features,sharedLabels,tra
  const inkSnaps=[],junctionCentres=[];let centreGuard=null;if(inkSnap){
   const inkArea=new Float32Array(n),openArea=new Float32Array(n);for(const p of mask)inkArea[nativeCell(p)]+=1/(step*step);
   for(let p=0;p<N;p++)if(fg[p]&&!mask.has(p)&&!ink.has(colors[p])&&colors[p]!==bg&&!protectedSource(p))openArea[nativeCell(p)]+=1/(step*step);
-  // The region reference is not snapped (inkSnap=false): its image decides which band cells are exterior.
+  // The region reference image decides which band cells are exterior. It is snapped only under bit 4:
+  // left unsnapped, a silhouette dot drawn one cell inside the source line made the outer cell exterior,
+  // and the guards below then kept the dot there (round 7: 15 silhouette cells judges placed outward).
   const sides=regionReference?.image??base;
   const isBackground=p=>sides.data.readUInt32BE(p*4)===bg,fixed=p=>locked.has(p)||writeLocked.has(p)||requiredSurfaceCells.has(p)||surfaceLayout.fills.has(p)||surfaceLayout.lines.has(p)||completeExterior&&replacementDomain.has(p);
   if(inkSnap&1){const snapped=snapPathToSourceInk(cells,w,h,{inkArea,openArea,isBackground,fixed});cells=snapped.cells;inkSnaps.push(...snapped.snaps);}
@@ -355,12 +361,12 @@ function joint(PNG,source,base,palette,policy,material,features,sharedLabels,tra
  }
  // A proposal that fails only with its snapped dots is first retried without them, so a snap can cost at
  // most its own improvement, never the exterior ownership or the curve layout.
- const adjusted=()=>inkSnaps.length+junctionCentres.length;
+ const adjusted=()=>inkSnaps.length+junctionCentres.length+(inkSnap&4?1:0);
  // Centres are dropped first (snaps only), then snaps (centres only), then both: either may be the cause.
  // A curve rejection that recurs without the adjustments was not caused by them: keep this level's own
  // audited source layout (curveReferenceResult, computed with the same adjustments) instead.
- const withoutSnaps=(reason,curveRejection=null)=>{const level=inkSnap===3?(junctionCentres.length?1:2):inkSnap===1?2:0,retry=joint(...args,level);
-  if(curveRejection&&retry.report.curveFlow?.selection==='source-layout-after-rejected-curve'){const kept=retainSourceLayout(reason+'; also rejected without ink adjustments',curveRejection);(kept.report.inkSnapRetries??=[]).push({level,reason:'curve rejected at every level; adjustments kept'});return kept;}
+ const withoutSnaps=(reason,curveRejection=null)=>{const level=inkSnap&4?inkSnap&3:inkSnap===3?(junctionCentres.length?1:2):inkSnap===1?2:0,retry=joint(...args,level);
+  if(curveRejection&&retry.report.curveFlow?.selection==='source-layout-after-rejected-curve'){const kept=retainSourceLayout(reason+'; also rejected without ink adjustments',curveRejection,false);(kept.report.inkSnapRetries??=[]).push({level,reason:'curve rejected at every level; adjustments kept'});return kept;}
   (retry.report.inkSnapRejections??=[]).unshift({level:inkSnap,snaps:inkSnaps.length,junctionCentres:junctionCentres.length,reason});retry.report.inkSnapRejection=retry.report.inkSnapRejections[0];return retry;};
  // Native scope is the complete projected source band, not a partial
  // neighbourhood of newly allocated dots. This includes old residual ink.

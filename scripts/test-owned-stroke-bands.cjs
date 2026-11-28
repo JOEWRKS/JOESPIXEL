@@ -268,3 +268,14 @@ test('a junction drawn without its centre gets the centre where the source band 
  const blocky=[...tee,at(3,4),at(3,5)];assert(!fill(blocky,w,h,{inkArea:band}).cells.has(at(4,4)),'a centre that closes a 2x2 block is refused');
 });
 console.log(JSON.stringify({status:'PASS',checks}));
+test('snapping the region reference leaves a silhouette already on the source line unchanged',()=>{
+ const b=require('./build-palette-native.cjs'),R=require('./raster-owned-stroke-bands.cjs'),W=256,H=256,w=32,h=32,source=new PNG({width:W,height:H}),slope=.37;
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const d=(y-60-slope*x)/Math.sqrt(1+slope*slope);let c=white;if(d>=0&&y<220&&x>=20&&x<236)c=d<11?ink:skin;if(y>=220&&y<231&&x>=20&&x<236)c=ink;if((x>=20&&x<31||x>=225&&x<236)&&d>=0&&y<231)c=ink;source.data.writeUInt32BE(c,(y*W+x)*4);}
+ const palette=parsePalette({colors:['#FFFFFF','#432443','#FFCC99']}),base=b.buildNative(PNG,source,palette,w,h,'#FFFFFF','area-vote').image;
+ const policy={layout:'joint-source-band',width:1,background:'#FFFFFF',backgroundTolerance:10,sourceStrokeColors:['#432443'],sourceInkRoles:[{name:'outline',color:'#432443',kind:'mixed',observation:'One rim'}]};
+ const run=level=>R.joint(PNG,source,base,palette,policy,null,{mask:new Uint8Array(W*H),cells:new Set()},source,null,true,level);
+ const withReference=run(7),without=run(3);
+ requireAudit(audit(withReference.image,withReference.report));
+ assert.equal(withReference.report.inkSnapRejections,undefined,'A clean silhouette must not need the unsnapped-reference retry');
+ assert(withReference.image.data.equals(without.image.data),'Snapping the reference may only move silhouette dots that sit beside heavier source ink');
+});
