@@ -94,8 +94,15 @@ function prepare(jobPath, outputDir, PNG) {
     native,expanded,evidence:[],sourceReview:pending(),eyeReview:{flatColors:pending(),shape:pending(),reflection:pending()},features:[...contract.features.map(f=>f.id),'$whole'].map(id=>({id,clarity:pending(),fidelity:pending()})),
     views:{native:pending(),zoom:pending(),display:pending()},
     gridDraft:{native,expanded,grid:{native:[contract.width,contract.height],cell:contract.scale,canvas:[contract.width*contract.scale,contract.height*contract.scale],origin:[0,0]},sourceComparison:pending(),visual:pending()},
-    findings:(contract.requiredFindings??[]).map(id=>({id,status:'UNVERIFIED',description:'Required finding needs verification.'}))});
+    findings:[...(contract.requiredFindings??[]).map(id=>({id,status:'UNVERIFIED',description:'Required finding needs verification.'})),...shadeToneFindings(manifest)]});
   return manifest;
+}
+// Shade tones the converter drew as ink (outlineReport.sourceShadeTones): each needs a reviewer
+// decision before lock: add the missing shade colour to the palette and run again, or record why the
+// area is a real black mass. The finding ids are fixed by the run, so a review cannot drop them.
+function shadeToneFindings(manifest){
+  return (manifest.outlineReport?.sourceShadeTones?.tones??[]).map(t=>({id:t.id,status:'UNVERIFIED',
+    description:`Broad ink-class area at native ${t.nativeBbox.join(',')} (source ${t.sourceBbox.join(',')}) is ${t.aboveLines} luminance lighter than the source's lines (mean ${t.meanColor}). Compare it with the source: a shade of the neighbouring material whose colour the palette lacks (add the shade colour and run again), or a real black mass (resolve with the observation).`}));
 }
 function lock(runDir, reviewPath, PNG) {
   const manifest=read(path.join(runDir,'run.json'));
@@ -108,6 +115,7 @@ function lock(runDir, reviewPath, PNG) {
   need(contract.source.sha256===manifest.source.sha256&&contract.palette.sha256===manifest.palette.sha256,'Manifest source/palette differs from locked contract');
   need(JSON.stringify(manifest.converters)===JSON.stringify(converters()),'Conversion or gate code changed; run conversion again');
   const review=read(reviewPath);
+  for(const t of shadeToneFindings(manifest))need((review.findings??[]).some(f=>f.id===t.id),'Shade-tone finding '+t.id+' must stay in the review');
   need(review.native?.path===manifest.native.path&&review.native?.sha256===manifest.native.sha256&&
     review.expanded?.path===manifest.expanded.path&&review.expanded?.sha256===manifest.expanded.sha256,'Review must reference this exact generated candidate');
   const draft=review.gridDraft, grid={native:[contract.width,contract.height],cell:contract.scale,canvas:[contract.width*contract.scale,contract.height*contract.scale],origin:[0,0]};

@@ -72,6 +72,30 @@ function pathGrid(w,h){
  const box=(a,b)=>[Math.max(0,Math.min(a%w,b%w)-3),Math.max(0,Math.min(Math.floor(a/w),Math.floor(b/w))-3),Math.min(w-1,Math.max(a%w,b%w)+3),Math.min(h-1,Math.max(Math.floor(a/w),Math.floor(b/w))+3)];
  return {n,signature,near,count,solidAt,box};
 }
+// Shade tones in the ink class (a review warning; it changes no pixel). Segmentation sends every pixel
+// to its nearest palette colour, so a shadow tone darker than the darkest fill of its material (a very
+// dark green cloak band, a very dark brown collar wedge) becomes ink, and the solid-mass rule then
+// draws it as a solid ink block. Eye-only judges read those blocks as doubled lines and lost shading
+// (round 10: archer cloak band, courier collar wedge, gardener sleeve; 4-10 luminance above the
+// source's own lines). A real black mass is as dark as the lines (+0..3), but a black shadow can be
+// a little lighter (chef trouser wedges, +4.5), so no converter rule separates them: the reviewer
+// decides per area whether the palette lacks a shade colour. Reported: broad ink cores (at least
+// broadDepth deep, at least a quarter cell: a two-cell band drawn solid through filled branches) whose median luminance is >= margin above the median luminance
+// of line pixels 2-3 px inside the ink edge.
+function sourceShadeTones(source,mask,depth,broadDepth,step,{margin=4}={}){
+ const sw=source.width,sh=source.height,lum=p=>.2126*source.data[p*4]+.7152*source.data[p*4+1]+.0722*source.data[p*4+2];
+ const median=a=>{if(!a.length)return 0;const b=Float32Array.from(a).sort();return b[b.length>>1];};
+ const lineLum=median([...mask].filter(p=>depth[p]>=2&&depth[p]<=3).map(lum)),seen=new Uint8Array(sw*sh),tones=[];
+ for(const s0 of mask){if(seen[s0]||depth[s0]<broadDepth)continue;const comp=[s0];seen[s0]=1;
+  for(let i=0;i<comp.length;i++){const p=comp[i],x=p%sw,y=Math.floor(p/sw);for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const X=x+dx,Y=y+dy,r=Y*sw+X;if((dx||dy)&&X>=0&&Y>=0&&X<sw&&Y<sh&&!seen[r]&&mask.has(r)&&depth[r]>=broadDepth){seen[r]=1;comp.push(r);}}}
+  if(comp.length<step*step/4)continue;const L=median(comp.map(lum));if(L<lineLum+margin)continue;
+  const xs=comp.map(p=>p%sw),ys=comp.map(p=>Math.floor(p/sw)),mean=[0,1,2].map(k=>Math.round(comp.reduce((t,p)=>t+source.data[p*4+k],0)/comp.length));
+  const bbox=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+  tones.push({id:'shade-tone@'+Math.floor(bbox[0]/step)+','+Math.floor(bbox[1]/step),sourceBbox:bbox,nativeBbox:bbox.map(v=>Math.floor(v/step)),pixels:comp.length,
+   luminance:+L.toFixed(1),aboveLines:+(L-lineLum).toFixed(1),meanColor:'#'+mean.map(v=>v.toString(16).padStart(2,'0')).join('').toUpperCase()});}
+ const used=new Map();for(const t of tones){const n=used.get(t.id)??0;used.set(t.id,n+1);if(n)t.id+='#'+(n+1);}
+ return {lineLuminance:+lineLum.toFixed(1),margin,tones};
+}
 function snapPathToSourceInk(input,w,h,{inkArea,openArea,fixed=()=>false,isBackground=()=>false,margin=.1,passes=4}){
  const {signature,near,count,solidAt}=pathGrid(w,h);
  let cells=new Set(input);const topology=[count(cells,true),count(cells,false)],snaps=[];
@@ -540,7 +564,7 @@ function joint(PNG,source,base,palette,policy,material,features,sharedLabels,tra
  if(curveFlow?.report.accepted&&unresolved.length)return retainSourceLayout('Curve layout vacated stroke cells that have no fill owner',{unresolved:unresolved.map(p=>[p%w,Math.floor(p/w)])});
  let residual=0,blocks=0;for(const p of band)if(!locked.has(p)&&!cells.has(p)&&ink.has(out.data.readUInt32BE(p*4)))residual++;for(let y=0;y<h-1;y++)for(let x=0;x<w-1;x++){const p=y*w+x,a=[p,p+1,p+w,p+w+1];if(a.every(v=>cells.has(v)))blocks++;}
  const sourceExteriorEvidence={version:1,method:'source-coverage-mixed-material',occupancy:exteriorPlan.occupancy.filter(([p])=>!material?.fixedCells?.has(p)),rimColors:[...exteriorPlan.rim].filter(([p])=>!writeLocked.has(p)),scope:'Source-derived mixed-material exterior, independent of the rendered path and fill claims; thinned corner cells excluded from occupancy, not width/closure checks.'};
- const report={version:1,method:'joint-source-band',broadDepth,solidMassPixels:solidMass.reduce((t,v)=>t+v,0),broadStrokeAreas,sourceExteriorRequired:true,sourceExterior:sourceExteriorEvidence,surfaceLayout:surfaceLayout.reports,sourceInkEvidence,solidExteriorColors,exteriorClosureRequired:true,background:policy.background,exteriorFringe,curveFlowRequired:Boolean(policy.curveFlow),curveFlow:curveFlow?.report??null,colors:policy.sourceStrokeColors,sourceBridges,sourceBandPixels:sourceBand.size,sourceBand:[...band],pathCells:[...cells],expectedColors:expected,expectedFillColors:[...band].filter(p=>!cells.has(p)&&!writeLocked.has(p)).map(p=>[p,out.data.readUInt32BE(p*4)]),protectedColors:[...writeLocked].map(p=>[p,material?.fixedCells?.get(p)??base.data.readUInt32BE(p*4)]),filledMaterialCells,sharedJunctionChanges,sourcePathCount:paths.length,restored:restored.length,unresolved,residual,blocks,filledBranches,broadFillCells,junctionContractions,inkSnaps,junctionCentres,solidInkKept,topology:finalStrokeTopology,sourceWidthLimit:step*2,scope:'Declared whole source stroke bands; broad source fill and locked features retain distinct ownership. Visual source completeness remains a separate review.'};
+ const report={version:1,method:'joint-source-band',broadDepth,sourceShadeTones:sourceShadeTones(source,mask,depth,broadDepth,step),solidMassPixels:solidMass.reduce((t,v)=>t+v,0),broadStrokeAreas,sourceExteriorRequired:true,sourceExterior:sourceExteriorEvidence,surfaceLayout:surfaceLayout.reports,sourceInkEvidence,solidExteriorColors,exteriorClosureRequired:true,background:policy.background,exteriorFringe,curveFlowRequired:Boolean(policy.curveFlow),curveFlow:curveFlow?.report??null,colors:policy.sourceStrokeColors,sourceBridges,sourceBandPixels:sourceBand.size,sourceBand:[...band],pathCells:[...cells],expectedColors:expected,expectedFillColors:[...band].filter(p=>!cells.has(p)&&!writeLocked.has(p)).map(p=>[p,out.data.readUInt32BE(p*4)]),protectedColors:[...writeLocked].map(p=>[p,material?.fixedCells?.get(p)??base.data.readUInt32BE(p*4)]),filledMaterialCells,sharedJunctionChanges,sourcePathCount:paths.length,restored:restored.length,unresolved,residual,blocks,filledBranches,broadFillCells,junctionContractions,inkSnaps,junctionCentres,solidInkKept,topology:finalStrokeTopology,sourceWidthLimit:step*2,scope:'Declared whole source stroke bands; broad source fill and locked features retain distinct ownership. Visual source completeness remains a separate review.'};
  report.exteriorReplacement={selection:completeExterior?'complete-source-ownership':'reference-source-layout',sourceMedialSamples:exteriorMedial.size,ownedCells:replacementDomain.size,regionSidesResolvedBeforeInk:Boolean(regionReference),contactJoins:exteriorJoins};
  if(material?.preservedOutline){
   const previous=material.preservedOutline,fixed=material.fixedCells;
@@ -613,4 +637,4 @@ function auditRenderedStrokeBands(image,report){
  return{status:failures?'FAIL':'PASS',sourceExteriorChecked:Boolean(exterior),changedSourceExteriorPixels:new Set(changedSourceExterior).size,changedImmutablePixels:changedImmutable.length,renderedStrokeChecked:true,exteriorClosureChecked:report.exteriorClosureRequired===true,exposedMaterialPixels:exposedMaterial.length,outsideDeclaredBandPixels:outsideDeclaredBand,missingPathPixels:missing.length,residualBandInk:residual.length,solidRenderedStrokeBlocks:blocks.length,changedFillPixels:changedFills.length,changedProtectedPixels:changedProtected.length,checkedSourcePaths:report.sourcePathCount,checkedBandCells:scope.size,sourceSupportedFillCells:fill.size,locations:{sourceExterior:[...new Set(changedSourceExterior)].map(p=>[p%w,Math.floor(p/w)]),missing:missing.map(([p])=>[p%w,Math.floor(p/w)]),residual:residual.map(p=>[p%w,Math.floor(p/w)]),exposedMaterial:exposedMaterial.map(p=>[p%w,Math.floor(p/w)]),blocks},scope:report.scope};
 }
 function requireRenderedStrokeAudit(audit){if(audit?.renderedStrokeChecked!==true||audit.status!=='PASS')throw Error('Required actual saved-stroke audit did not pass: '+JSON.stringify(audit));}
-module.exports={snapPathToSourceInk,fillJunctionCentres,joint,assertOwnedStrokePolicy,auditRenderedStrokeBands,requireRenderedStrokeAudit};
+module.exports={sourceShadeTones,snapPathToSourceInk,fillJunctionCentres,joint,assertOwnedStrokePolicy,auditRenderedStrokeBands,requireRenderedStrokeAudit};

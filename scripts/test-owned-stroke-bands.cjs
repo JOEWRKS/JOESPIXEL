@@ -279,3 +279,18 @@ test('snapping the region reference leaves a silhouette already on the source li
  assert.equal(withReference.report.inkSnapRejections,undefined,'A clean silhouette must not need the unsnapped-reference retry');
  assert(withReference.image.data.equals(without.image.data),'Snapping the reference may only move silhouette dots that sit beside heavier source ink');
 });
+test('a broad ink-class area lighter than the lines is reported as a shade tone; a line-dark mass is not',()=>{
+ const b=require('./build-palette-native.cjs'),R=require('./raster-owned-stroke-bands.cjs'),W=256,H=256,w=32,h=32,source=new PNG({width:W,height:H});
+ const put=(x,y,c)=>source.data.writeUInt32BE(c,(y*W+x)*4),shade=0x58365Aff;
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){let c=white;if(x>=20&&x<236&&y>=20&&y<236)c=skin;
+  if(x>=20&&x<236&&y>=20&&y<236&&(x<26||x>=230||y<26||y>=230))c=ink;
+  if(x>=50&&x<100&&y>=60&&y<120)c=ink;if(x>=140&&x<200&&y>=60&&y<120)c=shade;put(x,y,c);}
+ const palette=parsePalette({colors:['#FFFFFF','#432443','#FFCC99']}),base=b.buildNative(PNG,source,palette,w,h,'#FFFFFF','area-vote').image;
+ const policy={layout:'joint-source-band',width:1,background:'#FFFFFF',backgroundTolerance:10,sourceStrokeColors:['#432443'],sourceInkRoles:[{name:'outline',color:'#432443',kind:'mixed',observation:'One ink.'}]};
+ // Shared labels are the nearest-palette segmentation: the shade tone segments to the ink colour.
+ const labels=new PNG({width:W,height:H});source.data.copy(labels.data);for(let p=0;p<W*H;p++)if(labels.data.readUInt32BE(p*4)===shade)labels.data.writeUInt32BE(ink,p*4);
+ const r=R.joint(PNG,source,base,palette,policy,null,{mask:new Uint8Array(W*H),cells:new Set()},labels,null,true,0).report.sourceShadeTones;
+ assert.equal(r.tones.length,1,'only the lighter broad area is a shade tone: '+JSON.stringify(r));
+ const t=r.tones[0];assert(t.sourceBbox[0]>=130&&t.sourceBbox[2]<210,'the shade tone is the right-hand block');assert(t.aboveLines>=4);
+ assert.equal(t.meanColor,'#58365A');
+});

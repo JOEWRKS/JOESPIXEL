@@ -100,6 +100,9 @@ test('conversion failure preserves earlier images and cannot create a delivery',
 test('missing grid-draft review cannot be replaced by generic PASS',()=>{const f=prepared();delete f.review.gridDraft;assert.throws(()=>finish(f),/Grid-draft review/);});
 test('unreviewed raw-to-grid changes block locking',()=>{const f=prepared();f.review.gridDraft.sourceComparison.status='UNVERIFIED';assert.equal(finish(f).exported,false);});
 test('different grid cannot be frozen under the same review',()=>{const f=prepared();f.review.gridDraft.grid.cell=2;assert.throws(()=>finish(f),/Grid-draft review/);});
+test('a reported shade tone must stay in the review findings before lock',()=>{const f=prepared();const runPath=path.join(f.run,'run.json'),m=JSON.parse(fs.readFileSync(runPath));
+ m.outlineReport={...(m.outlineReport??{}),sourceShadeTones:{lineLuminance:10,margin:4,tones:[{id:'shade-tone@1,1',sourceBbox:[8,8,20,20],nativeBbox:[1,1,2,2],pixels:100,luminance:20,aboveLines:10,meanColor:'#202020'}]}};fs.writeFileSync(runPath,JSON.stringify(m));
+ assert.throws(()=>lock(f),/Shade-tone finding shade-tone@1,1/);});
 test('lock cannot be overwritten and final review cannot change',()=>{const f=prepared();assert(lock(f).locked);assert.throws(()=>workflow.lock(f.run,f.reviewPath,PNG),/already locked/);fs.appendFileSync(f.reviewPath,' ');assert.throws(()=>workflow.finalize(f.run,f.reviewPath,PNG),/Changed artifact/);});
 test('one changed locked pixel blocks export',()=>{const f=prepared();lock(f);const p=path.join(f.run,'locked-draft/native.png'),im=PNG.sync.read(fs.readFileSync(p));im.data.writeUInt32BE(0x222222ff,0);fs.writeFileSync(p,PNG.sync.write(im));assert.throws(()=>workflow.finalize(f.run,f.reviewPath,PNG),/Changed artifact/);assert(!fs.existsSync(path.join(f.run,'delivery')));});
 test('rehashed manual change cannot become an approved grid draft',()=>{
