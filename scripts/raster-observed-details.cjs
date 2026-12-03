@@ -264,7 +264,7 @@ function allocateRequiredForms(PNG,source,baseline,grid,palette,policy,material=
  const assign=(p,color,name)=>{if(reserved.has(p)&&reserved.get(p).color!==color)fail('required forms compete for a cell');reserved.set(p,{color,name});image.data.writeUInt32BE(color,p*4);};
  const dist=(a,b)=>a.reduce((s,v,i)=>s+(v-b[i])**2,0);
  for(const f of [...policy.features].sort((a,b)=>(a.priority==='required'?0:1)-(b.priority==='required'?0:1))){
-  if(Object.keys(f).some(k=>!['name','kind','priority','observation','sourceRegion','color','samples','contextSamples','background','curve'].includes(k)))fail('output coordinates and unknown fields forbidden');
+  if(Object.keys(f).some(k=>!['name','kind','priority','observation','sourceRegion','color','samples','contextSamples','background','curve','components'].includes(k)))fail('output coordinates and unknown fields forbidden');
   if(f.curve&&(f.kind!=='stroke'||policy.placement!=='source-path'))fail('curve observations require source-path stroke placement');
   if(policy.placement==='source-path'&&f.kind==='stroke'&&f.priority==='required'&&!f.curve)fail('required source-path stroke needs observed curve landmarks');
   if(!f.name||!f.observation||!['required','optional'].includes(f.priority)||!['stroke','exterior'].includes(f.kind)||!allowed.has(f.color))fail('invalid observed role');
@@ -303,6 +303,15 @@ function allocateRequiredForms(PNG,source,baseline,grid,palette,policy,material=
    }}parts.push(part);
   }
   parts.sort((a,b)=>b.length-a.length);
+  // components:'all' (optional detected marks only): the pieces of one broken mark are placed together.
+  if(f.components!==undefined&&(f.components!=='all'||f.priority!=='optional'))fail('components "all" is for optional marks only');
+  // The break between pieces is crossed by the straight segment between their nearest pixels, so the
+  // centreline planner has coverage through it (it never invents more than that segment).
+  if(f.components==='all'&&parts.length>1){const W_=source.width,joined=[...parts[0]];
+   for(const piece of parts.slice(1)){let best=null;for(const a of piece)for(const b of joined){const d=(a%W_-b%W_)**2+(Math.floor(a/W_)-Math.floor(b/W_))**2;if(!best||d<best.d)best={a,b,d};}
+    const [ax,ay,bx,by]=[best.a%W_,Math.floor(best.a/W_),best.b%W_,Math.floor(best.b/W_)],n=Math.max(Math.abs(ax-bx),Math.abs(ay-by));
+    for(let t=1;t<n;t++)joined.push(Math.round(ay+(by-ay)*t/n)*W_+Math.round(ax+(bx-ax)*t/n));joined.push(...piece);}
+   parts.splice(0,parts.length,[...new Set(joined)]);}
   const main=parts[0];if(!main){if(f.priority==='required')unresolved.push(f.name);reports.push({name:f.name,action:'no-source-component'});continue;}
   if(parts[1]?.length>=main.length/2){if(f.priority==='required')unresolved.push(f.name);reports.push({name:f.name,action:'multiple-comparable-components-require-separate-observations'});continue;}
   const xs=main.map(p=>p%source.width),ys=main.map(p=>Math.floor(p/source.width));
@@ -313,7 +322,7 @@ function allocateRequiredForms(PNG,source,baseline,grid,palette,policy,material=
   const touches={left:bounds[0]===rx,top:bounds[1]===ry,right:bounds[2]===rx+rw,bottom:bounds[3]===ry+rh};
   const edges=Object.keys(touches).filter(k=>touches[k]);
   if(edges.length){
-   unresolved.push(f.name);
+   if(f.priority==='required')unresolved.push(f.name);
    reports.push({name:f.name,action:'search-region-clips-source',edges,componentBounds:[bounds[0],bounds[1],bounds[2]-bounds[0],bounds[3]-bounds[1]],sourceRegion:[rx,ry,rw,rh],
     remedy:'Keep at least one source pixel of non-stroke margin on each named edge; if the stroke itself ends inside, add the adjacent non-stroke colours there to contextSamples.'});
    continue;
@@ -342,7 +351,9 @@ function allocateRequiredForms(PNG,source,baseline,grid,palette,policy,material=
     const contextAt=q=>{
      if(material?.sourceLabels&&!material.sourceExceptions[q]&&material.owners[q]>=0){
       const hex='#'+material.sourceLabels.data.subarray(q*4,q*4+3).toString('hex').toUpperCase();
-      if(hex===f.color)fail('stroke context conflicts with assigned material');
+      // A pixel the material segmentation already gives the stroke's own colour is part of the
+      // mark (the antialiased rim of an iris or a thick lid), not context for the cells it vacates.
+      if(hex===f.color)return null;
       return palette.find(c=>c.hex===hex);
      }
      const lab=toLab([...source.data.subarray(q*4,q*4+3)]);return contextPalette.reduce((a,b)=>dist(toLab(a.rgb),lab)<=dist(toLab(b.rgb),lab)?a:b);
@@ -351,11 +362,11 @@ function allocateRequiredForms(PNG,source,baseline,grid,palette,policy,material=
     // context color would erase a real skin/shadow boundary underneath a line.
     for(const p of footprint)if(!plan.cells.has(p)&&!reserved.has(p)){
      const x=p%baseline.width,y=Math.floor(p/baseline.width),[l,r]=grid.x[x],[t,b]=grid.y[y],votes=new Map();
-     for(let sy=Math.max(ry,Math.floor(t));sy<Math.min(ry+rh,b);sy++)for(let sx=Math.max(rx,Math.floor(l));sx<Math.min(rx+rw,r);sx++){const q=sy*source.width+sx;if(component.has(q))continue;const c=contextAt(q).hex;votes.set(c,(votes.get(c)||0)+1);}
+     for(let sy=Math.max(ry,Math.floor(t));sy<Math.min(ry+rh,b);sy++)for(let sx=Math.max(rx,Math.floor(l));sx<Math.min(rx+rw,r);sx++){const q=sy*source.width+sx;if(component.has(q))continue;const c=contextAt(q)?.hex;if(!c)continue;votes.set(c,(votes.get(c)||0)+1);}
      if(votes.size)fills.set(p,allowed.get([...votes].sort((a,b)=>b[1]-a[1])[0][0]));
      else{
       const anchor=[...plan.cells].reduce((a,b)=>Math.hypot(x-a%baseline.width,y-Math.floor(a/baseline.width))<=Math.hypot(x-b%baseline.width,y-Math.floor(b/baseline.width))?a:b),dx=x-anchor%baseline.width,dy=y-Math.floor(anchor/baseline.width),len=Math.hypot(dx,dy);
-      for(let d=0;d<=Math.hypot(rw,rh);d+=.5){const sx=Math.floor((l+r)/2+dx/len*d),sy=Math.floor((t+b)/2+dy/len*d);if(sx<rx||sx>=rx+rw||sy<ry||sy>=ry+rh)break;const q=sy*source.width+sx;if(!component.has(q)){fills.set(p,allowed.get(contextAt(q).hex));break;}}
+      for(let d=0;d<=Math.hypot(rw,rh);d+=.5){const sx=Math.floor((l+r)/2+dx/len*d),sy=Math.floor((t+b)/2+dy/len*d);if(sx<rx||sx>=rx+rw||sy<ry||sy>=ry+rh)break;const q=sy*source.width+sx;if(!component.has(q)){const c=contextAt(q);if(c){fills.set(p,allowed.get(c.hex));break;}}}
      }
      if(!fills.has(p))fail('stroke has no source-supported adjacent fill');
     }

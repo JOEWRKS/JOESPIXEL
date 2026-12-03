@@ -1,5 +1,6 @@
 'use strict';
 const S=__dirname;
+const {enclosedPixels}=require(S+'/source-detail-strokes.cjs');
 const {thinMask}=require(S+'/refine-structure.cjs'),{traceStrokePaths,rasterPath,coalesceStrokeJunctions}=require(S+'/raster-source-ink-paths.cjs');
 function exteriorOfStroke(width,height,barrier,isBackground){
  const outside=new Set(),q=[];const offer=p=>{if(!barrier.has(p)&&!outside.has(p)){outside.add(p);q.push(p);}};
@@ -209,6 +210,36 @@ function joint(PNG,source,base,palette,policy,material,features,sharedLabels,tra
   for(let s0=0;s0<N;s0++){if(!flat[s0]||seen[s0])continue;const area=[s0];seen[s0]=1;for(let i=0;i<area.length;i++)for(const q of near4(area[i]))if(flat[q]&&!seen[q]&&d(area[i],q)<=12){seen[q]=1;area.push(q);}
    if(area.length<step*step)continue;const mean=[0,1,2].map(c=>area.reduce((t,p)=>t+source.data[p*4+c],0)/area.length),v=nearest(...mean.map(Math.round));if(allInk.has(v))continue;for(const p of area)flatPlane[p]=1;}}
  const sourceInkEvidence=require('./source-ink-evidence.cjs').reconcileSourceInk(source,mask,strokePigment,step,p=>protectedSource(p)||sourceFill(p),(p,pigment)=>familyEntries.has(pigment)&&!flatPlane[p]&&supported(p,pigment));
+ // Stand-alone thin lines. A drawn line narrower than about half a cell is anti-aliased into a tone
+ // between the ink and the fill it sits on, so the palette segmentation gives it the fill's shadow
+ // tone and no pixel of it reaches the ink mask; ridge continuity above only bridges gaps between
+ // ink that is already there. Faces drawn at realistic proportions lose every lid, nose and mouth
+ // line this way (2-3 px lines on a 6-8 px cell). A foreground pixel joins the ink when it is the
+ // darkest point of a cross-section no wider than a cell in some direction (both flanks within a
+ // cell at least 40 brighter, flanks within 95 of each other, nothing between darker than it by
+ // more than 8), lies on the ink side (nearer the ink luminance than its flank), and its connected
+ // run reaches at least two cells (shorter pieces drew dashed lines on a hoodie hem and skirt pleats)
+ // without touching existing ink (gaps between ink are the ridge and
+ // bridge steps' job, with their own pigment rules). Its colour must carry raw-ink support (the same test as subcell
+ // bridges: an ink entry, or an ink/fill antialias mixture), so a darker line of another pigment
+ // (the courier's dark-red seal rim) stays its own colour. Flat material planes and protected or
+ // reviewed fill pixels never join.
+ // Opt-in (outlinePolicy.standaloneLines:true). On already bold line art it picked up fragments of rims
+ // (a buckle's inner edge, a brow's edge) that the outline had drawn acceptably without it.
+ if(policy.standaloneLines!==undefined&&typeof policy.standaloneLines!=='boolean')throw Error('standaloneLines must be true or false');
+ const standaloneLines=[];if(policy.standaloneLines){const lumS=new Float32Array(N);for(let p=0;p<N;p++)lumS[p]=.2126*source.data[p*4]+.7152*source.data[p*4+1]+.0722*source.data[p*4+2];
+  const inkPigment=parseInt(policy.sourceInkRoles[0].color.slice(1)+'ff',16),inkLum=.2126*(inkPigment>>>24)+.7152*(inkPigment>>>16&255)+.0722*(inkPigment>>>8&255),reach=Math.max(2,Math.ceil(step));
+  const ridge=new Uint8Array(N);
+  for(let p=0;p<N;p++){if(!fg[p]||mask.has(p)||flatPlane[p]||protectedSource(p)||sourceFill(p)||!supported(p,inkPigment))continue;const x=p%sw,y=Math.floor(p/sw);
+   for(const[dx,dy]of [[1,0],[0,1],[1,1],[1,-1]]){let lowA=Infinity,lowB=Infinity,hit=false;for(let r=1;r<=reach;r++){const ax=x+dx*r,ay=y+dy*r,bx=x-dx*r,by=y-dy*r;if(Math.min(ax,bx)<0||Math.max(ax,bx)>=sw||Math.min(ay,by)<0||Math.max(ay,by)>=sh)break;
+     if(Math.min(lowA,lowB)<lumS[p]-8)break;const A=lumS[ay*sw+ax],B=lumS[by*sw+bx],flank=Math.min(A,B);
+     if(flank-lumS[p]>=40&&Math.abs(A-B)<95&&lumS[p]-inkLum<=flank-lumS[p]){hit=true;break;}lowA=Math.min(lowA,A);lowB=Math.min(lowB,B);}
+    if(hit){ridge[p]=1;break;}}}
+  const seen=new Uint8Array(N);for(let s0=0;s0<N;s0++){if(!ridge[s0]||seen[s0])continue;const part=[s0];seen[s0]=1;for(let i=0;i<part.length;i++)for(const q of adj(part[i],sw,sh,true))if(ridge[q]&&!seen[q]){seen[q]=1;part.push(q);}
+   const xs=part.map(p=>p%sw),ys=part.map(p=>Math.floor(p/sw)),extent=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))+1;if(extent<2*step||part.some(p=>adj(p,sw,sh,true).some(q=>mask.has(q))))continue;
+   // A closed ring (a rivet, a buckle) is a shape, not a stand-alone line: gaps up to half a cell closed.
+   if(enclosedPixels(part,sw,Math.floor(step/4))>=step*step/2)continue;
+   for(const p of part){mask.add(p);strokePigment[p]=inkPigment;}standaloneLines.push({sourceBbox:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],pixels:part.length});}}
  const component=new Int32Array(N).fill(-1);let componentId=0;
  for(const start of mask)if(component[start]<0){const q=[start];component[start]=componentId;for(let i=0;i<q.length;i++)for(const p of adj(q[i],sw,sh,true))if(mask.has(p)&&component[p]<0&&sameFamily(strokePigment[p],strokePigment[start])){component[p]=componentId;q.push(p);}componentId++;}
  const candidates=new Map(),radius=Math.max(2,Math.floor(step));
@@ -564,7 +595,7 @@ function joint(PNG,source,base,palette,policy,material,features,sharedLabels,tra
  if(curveFlow?.report.accepted&&unresolved.length)return retainSourceLayout('Curve layout vacated stroke cells that have no fill owner',{unresolved:unresolved.map(p=>[p%w,Math.floor(p/w)])});
  let residual=0,blocks=0;for(const p of band)if(!locked.has(p)&&!cells.has(p)&&ink.has(out.data.readUInt32BE(p*4)))residual++;for(let y=0;y<h-1;y++)for(let x=0;x<w-1;x++){const p=y*w+x,a=[p,p+1,p+w,p+w+1];if(a.every(v=>cells.has(v)))blocks++;}
  const sourceExteriorEvidence={version:1,method:'source-coverage-mixed-material',occupancy:exteriorPlan.occupancy.filter(([p])=>!material?.fixedCells?.has(p)),rimColors:[...exteriorPlan.rim].filter(([p])=>!writeLocked.has(p)),scope:'Source-derived mixed-material exterior, independent of the rendered path and fill claims; thinned corner cells excluded from occupancy, not width/closure checks.'};
- const report={version:1,method:'joint-source-band',broadDepth,sourceShadeTones:sourceShadeTones(source,mask,depth,broadDepth,step),solidMassPixels:solidMass.reduce((t,v)=>t+v,0),broadStrokeAreas,sourceExteriorRequired:true,sourceExterior:sourceExteriorEvidence,surfaceLayout:surfaceLayout.reports,sourceInkEvidence,solidExteriorColors,exteriorClosureRequired:true,background:policy.background,exteriorFringe,curveFlowRequired:Boolean(policy.curveFlow),curveFlow:curveFlow?.report??null,colors:policy.sourceStrokeColors,sourceBridges,sourceBandPixels:sourceBand.size,sourceBand:[...band],pathCells:[...cells],expectedColors:expected,expectedFillColors:[...band].filter(p=>!cells.has(p)&&!writeLocked.has(p)).map(p=>[p,out.data.readUInt32BE(p*4)]),protectedColors:[...writeLocked].map(p=>[p,material?.fixedCells?.get(p)??base.data.readUInt32BE(p*4)]),filledMaterialCells,sharedJunctionChanges,sourcePathCount:paths.length,restored:restored.length,unresolved,residual,blocks,filledBranches,broadFillCells,junctionContractions,inkSnaps,junctionCentres,solidInkKept,topology:finalStrokeTopology,sourceWidthLimit:step*2,scope:'Declared whole source stroke bands; broad source fill and locked features retain distinct ownership. Visual source completeness remains a separate review.'};
+ const report={version:1,method:'joint-source-band',broadDepth,standaloneLines,sourceShadeTones:sourceShadeTones(source,mask,depth,broadDepth,step),solidMassPixels:solidMass.reduce((t,v)=>t+v,0),broadStrokeAreas,sourceExteriorRequired:true,sourceExterior:sourceExteriorEvidence,surfaceLayout:surfaceLayout.reports,sourceInkEvidence,solidExteriorColors,exteriorClosureRequired:true,background:policy.background,exteriorFringe,curveFlowRequired:Boolean(policy.curveFlow),curveFlow:curveFlow?.report??null,colors:policy.sourceStrokeColors,sourceBridges,sourceBandPixels:sourceBand.size,sourceBand:[...band],pathCells:[...cells],expectedColors:expected,expectedFillColors:[...band].filter(p=>!cells.has(p)&&!writeLocked.has(p)).map(p=>[p,out.data.readUInt32BE(p*4)]),protectedColors:[...writeLocked].map(p=>[p,material?.fixedCells?.get(p)??base.data.readUInt32BE(p*4)]),filledMaterialCells,sharedJunctionChanges,sourcePathCount:paths.length,restored:restored.length,unresolved,residual,blocks,filledBranches,broadFillCells,junctionContractions,inkSnaps,junctionCentres,solidInkKept,topology:finalStrokeTopology,sourceWidthLimit:step*2,scope:'Declared whole source stroke bands; broad source fill and locked features retain distinct ownership. Visual source completeness remains a separate review.'};
  report.exteriorReplacement={selection:completeExterior?'complete-source-ownership':'reference-source-layout',sourceMedialSamples:exteriorMedial.size,ownedCells:replacementDomain.size,regionSidesResolvedBeforeInk:Boolean(regionReference),contactJoins:exteriorJoins};
  if(material?.preservedOutline){
   const previous=material.preservedOutline,fixed=material.fixedCells;
