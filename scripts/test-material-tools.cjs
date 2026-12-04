@@ -75,6 +75,14 @@ test('a declared line material continues along a thin seam; its thick edges do n
  assert.equal(label(r,6,2),label(plain,6,2),'one-sided edge of the thick band is unchanged');assert.equal(label(r,14,9),'leather');assert(r.lineContinuityPixels>0);
  assert.throws(()=>derive(s,palette,materials.map(m=>m.material==='ink'?{...m,line:'yes'}:m)),/line must be true/);
 });
+test('a one-pixel contour with no flat ink anywhere seeds the line material itself',()=>{
+ // Background x<10, a one-pixel ink line at x10 (no flat ink core anywhere), leather beyond.
+ // Without ridge seeding the floods meet at the line and the contour vanishes (a thin-lined face).
+ const s=image(x=>x<10?[255,255,255]:x===10?[34,32,32]:[160,90,54]);
+ const r=derive(s,palette,materials.map(m=>m.material==='ink'?{...m,line:true}:m),{flat:6});
+ for(let y=0;y<H;y++)assert.equal(label(r,10,y),'ink','contour row '+y);
+ assert.equal(label(r,13,5),'leather');assert.equal(label(r,6,5),'background');assert(r.lineRidgeSeeds>0);
+});
 test('a shared-colour streak touching an outline joins the listing material behind its ramp',()=>{
  // Flat ink band x0-8, a light streak (shared by leather and hair) x9-11 directly against it, one
  // antialias ramp column, then leather. The plain flood reaches the streak from the ink first.

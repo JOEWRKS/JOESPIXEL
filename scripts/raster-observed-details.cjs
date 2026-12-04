@@ -346,6 +346,13 @@ function allocateRequiredForms(PNG,source,baseline,grid,palette,policy,material=
   if(policy.placement==='source-path'){
    try{
     const planner=require('./raster-source-ink-paths.cjs'),plan=f.curve?planner.planObservedCurve(new Set(main),source.width,source.height,grid,baseline.width,baseline.height,f.curve):planner.planSourceStroke(new Set(main),source.width,source.height,grid,baseline.width,baseline.height,{allowCompactMark:f.priority==='optional'});
+    // A detected mark (components 'all') moves each path cell to a neighbour holding clearly more of the
+    // mark's pixels, under the outline layout's topology guards (margin 5% of a cell: a short mark's steps differ by less than
+    // a long contour's, 7-8% at a mouth end and a fold): the simplified path put a curve's step in
+    // the cell with less ink (blind round: 3 of 10 losses). Observed features keep their reviewed plan.
+    if(f.components==='all'){const inkArea=new Float32Array(baseline.width*baseline.height);for(const p of main){const x=p%source.width,y=Math.floor(p/source.width),gx=grid.x.findIndex(v=>x>=v[0]&&x<v[1]),gy=grid.y.findIndex(v=>y>=v[0]&&y<v[1]);if(gx>=0&&gy>=0)inkArea[gy*baseline.width+gx]+=1/(cellX*cellY);}
+     const snapped=require('./raster-owned-stroke-bands.cjs').snapPathToSourceInk(plan.cells,baseline.width,baseline.height,{inkArea,openArea:new Float32Array(inkArea.length).fill(1),fixed:p=>reserved.has(p),margin:.05});
+     plan.cells=snapped.cells;plan.inkSnaps=snapped.snaps;}
     if([...plan.cells].some(p=>reserved.has(p)&&reserved.get(p).color!==color))fail('required stroke owners compete for one cell');
     const fills=new Map(),component=new Set(main),nonInk=contextPool,contextPalette=[...new Map(context.map(lab=>{const color=nonInk.reduce((a,b)=>dist(toLab(a.rgb),lab)<=dist(toLab(b.rgb),lab)?a:b);return [color.hex,color];})).values()];
     const contextAt=q=>{
@@ -371,7 +378,7 @@ function allocateRequiredForms(PNG,source,baseline,grid,palette,policy,material=
      if(!fills.has(p))fail('stroke has no source-supported adjacent fill');
     }
     for(const[p,c]of fills)image.data.writeUInt32BE(c,p*4);const cleared=fills.size;for(const p of plan.cells)assign(p,color,f.name);
-    reports.push({name:f.name,priority:f.priority,action:'source-path-and-adjacent-fill',span,cells:plan.cells.size,cleared,sourceFootprint:[...plan.footprint],curve:plan.curve??null,sourceTopology:plan.sourceTopology,nativeTopology:plan.nativeTopology});
+    reports.push({name:f.name,priority:f.priority,action:'source-path-and-adjacent-fill',span,cells:plan.cells.size,...(plan.inkSnaps?.length?{inkSnaps:plan.inkSnaps}:{}),cleared,sourceFootprint:[...plan.footprint],curve:plan.curve??null,sourceTopology:plan.sourceTopology,nativeTopology:plan.nativeTopology});
    }catch(error){if(f.priority==='required')unresolved.push(f.name);reports.push({name:f.name,action:'joint-geometry-unresolved',reason:error.message});}
    continue;
   }

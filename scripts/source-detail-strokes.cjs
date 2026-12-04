@@ -75,6 +75,9 @@ function detectDetailStrokes(source,palette,inkHex,background,step,{maxCells=8,m
   // one cell of the grid cells they cover is that owner's: not drawn, simplified or dropped here.
   if(reserved.some(([a,b,c,e])=>Math.floor(x0/step)<=Math.floor((a+c-1)/step)+1&&Math.floor(a/step)-1<=Math.floor(x1/step)&&Math.floor(y0/step)<=Math.floor((b+e-1)/step)+1&&Math.floor(b/step)-1<=Math.floor(y1/step))){skipped.push({bbox:[x0,y0,x1,y1],reason:'reserved region'});continue;}
   if(enclosedPixels(part,w)>=step*step){skipped.push({bbox:[x0,y0,x1,y1],reason:'closed ring'});continue;}
+  // Too little ink to stand for a line: fewer pixels than two cell sides (a hairline fold of 6 px drew a
+  // 2-cell black dash on a coat). Left to the outline layout, as if undetected.
+  if(part.length<2*step){skipped.push({bbox:[x0,y0,x1,y1],reason:'too little ink'});continue;}
   const rx=x0-margin,ry=y0-margin,rx1=x1+margin,ry1=y1+margin;if(rx<0||ry<0||rx1>=w||ry1>=h)continue;
   const own=new Set(part);let isolated=true,inside=true;const ring=new Map();
   for(let y=ry;y<=ry1&&isolated;y++)for(let x=rx;x<=rx1;x++){const q=y*w+x;if(own.has(q))continue;if(cand[q]){isolated=false;break;}
@@ -101,7 +104,8 @@ function detectDetailStrokes(source,palette,inkHex,background,step,{maxCells=8,m
   if(dark){skipped.push({bbox:[x0,y0,x1,y1],reason:'dark margin'});continue;}
   const ink_=part.reduce((t,p)=>t+255-lum[p],0);
   // A mark drawn with a break (a nose line in two dashes) is one observed mark: place its pieces together.
-  features.push({components:'all',_bbox:[x0,y0,x1,y1],_pixels:part,_ink:ink_,_horizontal:horizontal,name:'detail@'+x0+','+y0,kind:'stroke',priority:'optional',sourceRegion:[rx,ry,rx1-rx+1,ry1-ry+1],color:inkHex,samples:[ink],contextSamples:context,
+  const ringLum=[];for(let y=ry;y<=ry1;y++)for(let x=rx;x<=rx1;x++)if(x<x0||x>x1||y<y0||y>y1)ringLum.push(lum[y*w+x]);ringLum.sort((a,b)=>a-b);
+  features.push({components:'all',_bbox:[x0,y0,x1,y1],_pixels:part,_ink:ink_,_ringLum:ringLum[ringLum.length>>1],_horizontal:horizontal,name:'detail@'+x0+','+y0,kind:'stroke',priority:'optional',sourceRegion:[rx,ry,rx1-rx+1,ry1-ry+1],color:inkHex,samples:[ink],contextSamples:context,
    observation:'Isolated source mark '+[x0,y0,x1,y1].join(',')+' ('+part.length+' px) found by detail-stroke detection.',
    // Optional marks follow the plain source centreline (compact marks allowed). Declared curve
    // landmarks made most small marks unplaceable (ordered extrema, turns, ambiguous ends).
@@ -131,22 +135,36 @@ function detectDetailStrokes(source,palette,inkHex,background,step,{maxCells=8,m
  const darkPx=p=>lum[p]<=inkLum+40,info=features.map((f,i)=>{const cells=new Set(f._pixels.map(cellOf)),own=new Set(f._pixels),core=f._pixels.filter(p=>darkPx(p)&&[p-1,p+1,p-w,p+w].every(q=>own.has(q)&&darkPx(q))).length;return {i,cells,core,size:f._pixels.length};});
  const touch=(A,B)=>{for(const c of A.cells){const cy=Math.floor(c/100000),cx=c%100000;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if(B.cells.has((cy+dy)*100000+cx+dx))return true;}return false;};
  for(const m of info){if(drop.has(m.i))continue;if(m.core===0&&m.cells.size<2){drop.add(m.i);merged.push({name:features[m.i].name,reason:'below-two-cells',bbox:features[m.i]._bbox,pixels:features[m.i]._pixels});}}
- const order=[...info].sort((a,b)=>b.core-a.core||b.size-a.size);
+// An iris-like solid core: at least a quarter cell and a quarter of the mark's dark pixels, and not
+ // spread along one axis more than three times across it (that is the middle of a thick line).
+ const irisCore=f=>{const own=new Set(f._pixels),px=f._pixels.filter(p=>darkPx(p)&&[p-1,p+1,p-w,p+w].every(q=>own.has(q)&&darkPx(q)));
+  if(px.length<step*step/4||px.length*4<f._pixels.filter(darkPx).length)return null;
+  const mx=px.reduce((t,p)=>t+p%w,0)/px.length,my=px.reduce((t,p)=>t+Math.floor(p/w),0)/px.length;let xx=0,yy=0,xy=0;
+  for(const p of px){const X=p%w-mx,Y=Math.floor(p/w)-my;xx+=X*X;yy+=Y*Y;xy+=X*Y;}
+  // 1/12 per axis: a pixel is a unit square, so a one-pixel-wide core has a finite width.
+  xx=xx/px.length+1/12;yy=yy/px.length+1/12;xy/=px.length;const mid=(xx+yy)/2,r=Math.hypot((xx-yy)/2,xy);
+  return mid+r>9*Math.max(mid-r,1e-9)?null:px;};
+ const leftPx=new Set(); const order=[...info].sort((a,b)=>b.core-a.core||b.size-a.size);
  for(let x=0;x<order.length;x++){const A=order[x];if(drop.has(A.i))continue;for(let y=x+1;y<order.length;y++){const B=order[y];if(drop.has(B.i)||!touch(A,B))continue;
+  // A thin line of two or more cells is released to the outline layout instead of dropped: dropping
+  // it lost a real stroke (the upper of two crow's-foot wrinkles; blind 2:1 for the side that kept it).
+  // Specks and marks with an iris-like core (the same test as below) are still dropped.
+  // Two lines (neither with an iris-like core) both stay drawn: each is a stroke of its own, and handing
+  // the weaker one to the outline layout drew it as a kinked blob joined to the other (crow's-foot
+  // wrinkles; blind 3:0). The contact rule is for a line crowding an eye.
+  if(B.cells.size>=2&&!irisCore(features[B.i])&&!irisCore(features[A.i]))continue;
+  // Two small solid dots (each no taller than three rows, so each becomes one dot below) both stay: a
+  // pattern of dots lost every dot that touched a neighbour's footprint (a polka-dot can; blind 3:3).
+  {const rows=m=>new Set([...m.cells].map(c=>Math.floor(c/100000))).size;if(rows(A)<=3&&rows(B)<=3&&irisCore(features[A.i])&&irisCore(features[B.i]))continue;}
+  if(B.cells.size>=2&&!irisCore(features[B.i])){drop.add(B.i);skipped.push({bbox:features[B.i]._bbox,name:features[B.i].name,reason:'grid contact, left to the outline'});for(const q of features[B.i]._pixels)leftPx.add(q);continue;}
   drop.add(B.i);merged.push({name:features[B.i].name,keptFor:features[A.i].name,reason:'grid-contact',bbox:features[B.i]._bbox,pixels:features[B.i]._pixels});}}
  // A kept mark with a solid core (an iris under a lid) reports the core's centroid: the placed
  // centreline alone draws only the lid, and an eye without its iris reads as closed.
- const cores=[];for(const m of info){if(drop.has(m.i)||!m.core)continue;const f=features[m.i],own=new Set(f._pixels),px=f._pixels.filter(p=>darkPx(p)&&[p-1,p+1,p-w,p+w].every(q=>own.has(q)&&darkPx(q)));
-  // The thickest stretch of a line also has a few such pixels; a solid core is at least a quarter of the
-  // mark's dark pixels (a smile had a sixth and became a dot; irises under lids have a third or more).
-  if(px.length<step*step/4||px.length*4<f._pixels.filter(darkPx).length)continue;
-  // Nor is a uniformly thick line's middle: its core runs along the line. A core whose spread along its
-  // own main axis (any direction) is more than three times its spread across it is a line.
-  {const mx=px.reduce((t,p)=>t+p%w,0)/px.length,my=px.reduce((t,p)=>t+Math.floor(p/w),0)/px.length;let xx=0,yy=0,xy=0;
-   for(const p of px){const X=p%w-mx,Y=Math.floor(p/w)-my;xx+=X*X;yy+=Y*Y;xy+=X*Y;}
-   // 1/12 per axis: a pixel is a unit square, so a one-pixel-wide core has a finite width.
-   xx=xx/px.length+1/12;yy=yy/px.length+1/12;xy/=px.length;const mid=(xx+yy)/2,r=Math.hypot((xx-yy)/2,xy);
-   if(mid+r>9*Math.max(mid-r,1e-9))continue;}
+ const cores=[];for(const m of info){if(drop.has(m.i)||!m.core)continue;const f=features[m.i];
+  // The thickest stretch of a line also has a few such pixels (a smile had a sixth of its dark pixels
+  // and became a dot; irises under lids have a third or more), and a uniformly thick line's core runs
+  // along it: neither is an iris (irisCore above).
+  const px=irisCore(f);if(!px)continue;
   // Cells holding at least a quarter cell of core pixels; the centroid cell when none does.
   const per=new Map();for(const p of px){const c=cellOf(p);per.set(c,(per.get(c)||0)+1);}
   const centroid=[px.reduce((t,p)=>t+p%w,0)/px.length,px.reduce((t,p)=>t+Math.floor(p/w),0)/px.length];
@@ -168,19 +186,36 @@ function detectDetailStrokes(source,palette,inkHex,background,step,{maxCells=8,m
   for(const C of [A,B]){C.coreOnly=only;C.cells=C.ranked.slice(0,n);C.pairedWith=(C===A?B:A).name;}}
  // Outline contact. A core dot drawn in a cell 8-adjacent to another line's ink (a fringe edge just
  // above an eye) merges into that line and reads as a blob or a hanging speck. Foreign ink = dark
- // pixels belonging to no detected mark; a neighbour cell holding at least a quarter cell of it is
+ // pixels nearest the ink entry (dark skin or cloth is not ink) belonging to no detected mark; a neighbour cell holding at least a quarter cell of it is
  // where the outline will run. The dot moves to the strongest cell of its own core (at least one
  // pixel row of core pixels) with no such neighbour. When no core cell is free, the grid has no
- // room to separate the dot from the line: the dot stays and the core reports `outlineContact`.
+ // room to separate the dot from the line and the core reports `outlineContact`. A mark drawn as its
+ // stroke keeps the core cells; a mark that would be replaced by that dot is released instead.
  const markPx=new Set(features.flatMap(f=>f._pixels)),inkCount=new Map();
  const foreign=c=>{if(inkCount.has(c))return inkCount.get(c);const cy=Math.floor(c/100000),cx=c%100000;let n=0;
-  for(let sy=Math.floor(cy*step);sy<Math.floor((cy+1)*step)&&sy<h;sy++)for(let sx=Math.floor(cx*step);sx<Math.floor((cx+1)*step)&&sx<w;sx++){const p=sy*w+sx;if(darkPx(p)&&!markPx.has(p))n++;}
+  for(let sy=Math.floor(cy*step);sy<Math.floor((cy+1)*step)&&sy<h;sy++)for(let sx=Math.floor(cx*step);sx<Math.floor((cx+1)*step)&&sx<w;sx++){const p=sy*w+sx;if(darkPx(p)&&!markPx.has(p)&&nearest(d[p*4],d[p*4+1],d[p*4+2])===inkHex)n++;}
   inkCount.set(c,n);return n;};
  const blocked=c=>{const cy=Math.floor(c/100000),cx=c%100000;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if((dy||dx)&&foreign((cy+dy)*100000+cx+dx)>=step*step/4)return true;return false;};
  for(const C of cores){const n=C.cells.length;if(!C.cells.some(blocked))continue;
   const free=C.ranked.filter(c=>C.per.get(c)>=step&&!blocked(c));
   if(free.length>=n){C.outlineContact={moved:true,from:C.cells.map(c=>[c%100000,Math.floor(c/100000)])};C.cells=free.slice(0,n);}
   else C.outlineContact={moved:false,reason:'no core cell clear of adjacent outline ink at this grid size'};}
+ // Release: replacing a mark by a dot is only a gain when the dot reads as one. With no room beside the
+ // line (a dark crescent inside a large eye under its lid), the dot merged into that line and blackened
+ // the iris. The mark, its pair, and the marks dropped in its favour go back to area placement and the
+ // outline layout, as if undetected. It is listed in `skipped`, never silently.
+ const names=new Set();
+ // A stroke with a third or more of its grid cells beside another line's ink fuses with it into one thick line or
+ // blob (a button's shadow arc against the coat edge; blind 2:1 for leaving it to the outline). Such a
+ // stroke is left to the outline layout, like a dot with no room (below).
+ const fused=[];for(const m of info){if(drop.has(m.i)||cores.some(C=>C.i===m.i&&C.coreOnly))continue;let b=0;for(const c of m.cells)if(blocked(c))b++;
+  if(b*3>=m.cells.size)fused.push(m.i);}
+ for(const i of fused){drop.add(i);skipped.push({bbox:features[i]._bbox,name:features[i].name,reason:'fuses with outline'});for(const q of features[i]._pixels)leftPx.add(q);}
+ for(const C of cores)if(C.coreOnly&&C.outlineContact?.moved===false){names.add(C.name);if(C.pairedWith)names.add(C.pairedWith);}
+ for(let grown=names.size>0;grown;){grown=false;for(const m of merged)if(names.has(m.keptFor)&&!names.has(m.name)){names.add(m.name);grown=true;}}
+ if(names.size){features.forEach((f,i)=>{if(names.has(f.name)){drop.add(i);skipped.push({bbox:f._bbox,name:f.name,reason:'no room for its dot'});}});
+  for(let i=merged.length;i--;)if(names.has(merged[i].name))merged.splice(i,1);
+  for(let i=cores.length;i--;)if(names.has(cores[i].name))cores.splice(i,1);}
  for(const C of cores)if(C.coreOnly){const f=features[C.i];drop.add(C.i);merged.push({name:f.name,reason:'core-only',bbox:f._bbox,pixels:f._pixels});}
  for(const C of cores){C.cells=C.cells.map(c=>[c%100000,Math.floor(c/100000)]);delete C.i;delete C.ranked;delete C.per;}
  // A dropped mark owns its antialiased rim too; otherwise the outline layout traces the leftover
@@ -195,7 +230,7 @@ function detectDetailStrokes(source,palette,inkHex,background,step,{maxCells=8,m
  // (a smile planned in 6 cells was saved with 8).
  const rimOf=pixels=>{const own=new Set(pixels),near=new Map();
   for(const p of pixels){const x=p%w,y=Math.floor(p/w);for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const X=x+dx,Y=y+dy,q=Y*w+X;
-   if(X<0||Y<0||X>=w||Y>=h||own.has(q)||keptPx.has(q))continue;const e=dx*dx+dy*dy,v=near.get(q);if(!v||e<v.e)near.set(q,{e,x,y,dx,dy});}}
+   if(X<0||Y<0||X>=w||Y>=h||own.has(q)||keptPx.has(q)||leftPx.has(q))continue;const e=dx*dx+dy*dy,v=near.get(q);if(!v||e<v.e)near.set(q,{e,x,y,dx,dy});}}
   const outer=new Map();for(const[q,v]of near){const k=Math.max(Math.abs(v.dx),Math.abs(v.dy));let fill=Infinity,enclosed=false;
    for(const r of [3,4]){const X=v.x+Math.round(v.dx*r/k),Y=v.y+Math.round(v.dy*r/k);if(X<0||Y<0||X>=w||Y>=h)continue;const o=Y*w+X;if(own.has(o)||near.has(o))enclosed=true;else fill=Math.min(fill,lum[o]);}
    outer.set(q,enclosed?null:fill);}
@@ -203,8 +238,14 @@ function detectDetailStrokes(source,palette,inkHex,background,step,{maxCells=8,m
   const rim=[];for(const[q,f]of outer){const fill=f===null?median:f;if(fill!==null&&fill!==Infinity&&lum[q]<=fill-.25*(fill-inkLum))rim.push(q);}
   return rim;};
  for(const m of merged)m.pixels=[...m.pixels,...rimOf(m.pixels)];
- const keptRims=features.filter((_,i)=>!drop.has(i)).map(f=>({name:f.name,pixels:rimOf(f._pixels)}));
- const kept=features.filter((_,i)=>!drop.has(i)).map(({_bbox,_pixels,_ink,_horizontal,...f})=>f);
+ // A drawn mark also owns every pixel within 2 px darker than the median of its surrounding ring. Next
+ // to a dark shade the local-fill test above sees no rim, and the outline traced the leftover edge as a
+ // nub beside the placed line (a log-end curve). Isolation (no other candidate within the margin)
+ // keeps this from taking another line.
+ const nearDark=f=>{const own=new Set(f._pixels),out=new Set();for(const p of f._pixels){const x=p%w,y=Math.floor(p/w);for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const X=x+dx,Y=y+dy,q=Y*w+X;
+  if(X>=0&&Y>=0&&X<w&&Y<h&&!own.has(q)&&!keptPx.has(q)&&!leftPx.has(q)&&lum[q]<f._ringLum-8)out.add(q);}}return [...out];};
+ const keptRims=features.filter((_,i)=>!drop.has(i)).map(f=>({name:f.name,pixels:[...new Set([...rimOf(f._pixels),...nearDark(f)])]}));
+ const kept=features.filter((_,i)=>!drop.has(i)).map(({_bbox,_pixels,_ink,_horizontal,_ringLum,...f})=>f);
  return {features:kept,skipped,merged,cores,keptRims};
 }
 module.exports={detectDetailStrokes,enclosedPixels};

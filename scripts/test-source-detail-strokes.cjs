@@ -28,12 +28,16 @@ const detect=src=>detectDetailStrokes(src,palette,'#050505','#faf8f0',step);
  assert.ok(c.outlineContact?.moved,'the dot leaves the cell beside the outline bar');
  assert.deepStrictEqual(c.cells,[[8,5]]);assert.deepStrictEqual(c.outlineContact.from,[[8,6]]);}
 
-// The same eye with no room: its core lies in one cell beside the bar, so the contact is reported.
+// The same eye with no room: its core lies in one cell beside the bar, so the dot would merge into
+// the bar: the mark is released (not drawn, dropped or owned) and listed as skipped. So is its pair.
 {const src=canvas(rect=>{rect(48,36,53,41,INK);rect(20,45,100,47,INK);});
  const r=detect(src);
- assert.strictEqual(r.cores.length,1);const c=r.cores[0];
- assert.strictEqual(c.outlineContact?.moved,false,'no free core cell is reported, not hidden');
- assert.deepStrictEqual(c.cells,[[8,6]]);}
+ assert.deepStrictEqual([r.cores.length,r.merged.length,r.features.length,r.keptRims.length],[0,0,0,0]);
+ assert.ok(r.skipped.some(s=>s.reason==='no room for its dot'),'the release is reported, not hidden');}
+{const src=canvas(rect=>{rect(48,36,53,41,INK);rect(20,45,72,47,INK);rect(90,36,95,41,INK);});
+ const r=detect(src);
+ assert.strictEqual(r.skipped.filter(s=>s.reason==='no room for its dot').length,2,'a pair is released together');
+ assert.strictEqual(r.merged.length+r.cores.length,0);}
 // Counterexample: the same eyes on a dark fill. The rim rule must own the antialiased pixels and leave
 // the flat fill alone (a fixed luminance limit took a 2 px band of plain dark skin).
 for(const [fill,rim] of [[[90,60,45],[45,30,24]],[[60,40,32],[30,21,17]],[SKIN,RIM]]){
@@ -88,4 +92,61 @@ for(const inside of [(x,y)=>x>=30&&x<70&&y>=58&&y<62,(x,y)=>x>=40&&x<70&&Math.ab
  const r=detect(src);assert.strictEqual(r.features.length,1);const rim=new Set(r.keptRims[0].pixels);
  for(let x=34;x<66;x++)assert.ok(rim.has(58*120+x)&&rim.has(62*120+x),'rim '+x);
  for(const q of rim)assert.notDeepStrictEqual([...src.data.subarray(q*4,q*4+3)],SKIN,'fill is not rim');}
+// A figure whose only mark is an eye simplified to its dot has no form features; the dot is still placed
+// as ink, reported, and claimed. Straddling four cells, the eye wins none of them by area.
+{const {PNG}=require(require.resolve('pngjs',{paths:[__dirname,process.cwd()]})),{buildNative,parsePalette}=require('./build-palette-native.cjs');
+ const build=(detail,mouth)=>{const c=canvas(rect=>{rect(12,12,107,107,INK);rect(18,18,101,101,SKIN);rect(45,45,50,50,INK);if(mouth)rect(48,79,71,81,INK);});
+  const im=new PNG({width:c.width,height:c.height});c.data.copy(im.data);
+  const outlinePolicy={version:1,layout:'joint-source-band',width:1,background:'#FAF8F0',backgroundTolerance:10,colors:['#050505'],sourceStrokeColors:['#050505'],sourceInkRoles:[{name:'ink',kind:'stroke',color:'#050505',paletteColors:['#050505'],observation:'fixture contour'}],...(detail?{detailStrokes:{version:1,method:'isolated-source-marks'}}:{})};
+  return buildNative(PNG,im,parsePalette({colors:['#FAF8F0','#050505','#EBBEA5']}),20,20,'#FAF8F0','source-region-area',null,null,null,{version:1,visibility:'not-visible',observation:'fixture',eyes:[]},null,outlinePolicy);};
+ for(const mouth of [false,true]){const r=build(true,mouth),core=r.formReport?.detailStrokes?.cores?.[0];
+  assert.ok(core?.coreOnly,'the simplified eye is reported, mouth '+mouth);
+  for(const [x,y] of core.cells)assert.strictEqual(r.image.data.readUInt32BE((y*20+x)*4),0x050505ff,'its dot is ink, mouth '+mouth);}
+ assert.strictEqual(build(false,false).formReport,undefined,'nothing is reported when the option is off');}
+// A detected mark the form step cannot place (a short 2 px bar here) is released: the result is the
+// one with the option off, where the outline layout draws it, and the release is named in the report.
+{const {PNG}=require(require.resolve('pngjs',{paths:[__dirname,process.cwd()]})),{buildNative,parsePalette}=require('./build-palette-native.cjs');
+ const run=on=>{const c=canvas(rect=>{rect(12,12,107,107,INK);rect(18,18,101,101,SKIN);rect(48,44,55,45,INK);}),im=new PNG({width:c.width,height:c.height});c.data.copy(im.data);
+  const outlinePolicy={version:1,layout:'joint-source-band',width:1,background:'#FAF8F0',backgroundTolerance:10,colors:['#050505'],sourceStrokeColors:['#050505'],sourceInkRoles:[{name:'ink',kind:'stroke',color:'#050505',paletteColors:['#050505'],observation:'fixture contour'}],...(on?{detailStrokes:{version:1,method:'isolated-source-marks'}}:{})};
+  return buildNative(PNG,im,parsePalette({colors:['#FAF8F0','#050505','#EBBEA5']}),20,20,'#FAF8F0','source-region-area',null,null,null,{version:1,visibility:'not-visible',observation:'fixture',eyes:[]},null,outlinePolicy);};
+ const off=run(false),on=run(true);
+ assert.ok(on.image.data.equals(off.image.data),'an unplaced mark is drawn as with the option off');
+ assert.deepStrictEqual(on.formReport.detailStrokes.released.map(r=>r.reason),['joint-geometry-unresolved']);
+ assert.strictEqual(on.formReport.detailStrokes.used,0);
+}
+// A curved detected mark: its step goes to the cell with more of its ink, not where the simplified path
+// put it (blind round, 2026-12-04: three such steps lost).
+{const {PNG}=require(require.resolve('pngjs',{paths:[__dirname,process.cwd()]})),{buildNative,parsePalette}=require('./build-palette-native.cjs');
+ const curve=(x,y)=>x>=34&&x<=80&&Math.abs(y-(51+0.082*(x-57)**2/3))<=1;
+ const c=canvas(rect=>{rect(12,12,107,107,INK);rect(18,18,101,101,SKIN);for(let y=20;y<100;y++)for(let x=20;x<100;x++)if(curve(x,y))rect(x,y,x,y,INK);}),im=new PNG({width:c.width,height:c.height});c.data.copy(im.data);
+ const outlinePolicy={version:1,layout:'joint-source-band',width:1,background:'#FAF8F0',backgroundTolerance:10,colors:['#050505'],sourceStrokeColors:['#050505'],sourceInkRoles:[{name:'ink',kind:'stroke',color:'#050505',paletteColors:['#050505'],observation:'fixture contour'}],detailStrokes:{version:1,method:'isolated-source-marks'}};
+ const r=buildNative(PNG,im,parsePalette({colors:['#FAF8F0','#050505','#EBBEA5']}),20,20,'#FAF8F0','source-region-area',null,null,null,{version:1,visibility:'not-visible',observation:'fixture',eyes:[]},null,outlinePolicy);
+ const snaps=r.formReport.features.flatMap(f=>f.inkSnaps??[]);assert.ok(snaps.length,'the step is moved');
+ for(const s of snaps){assert.ok(s.gain>0);assert.strictEqual(r.image.data.readUInt32BE(s.to*4),0x050505ff);assert.notStrictEqual(r.image.data.readUInt32BE(s.from*4),0x050505ff);}}
+// A hairline of fewer pixels than two cell sides is too little ink to stand for a line; one just above it is a mark.
+for(const [len,kept] of [[11,false],[12,true]]){const r=detect(canvas(rect=>rect(40,60,40+len-1,60,INK)));
+ assert.strictEqual(r.features.length,kept?1:0,len+' px');assert.strictEqual(r.skipped.some(s=>s.reason==='too little ink'),!kept);}
+// Two lines whose cells touch are both drawn; a thin line whose cells touch an eye (an iris-like core)
+// is left to the outline layout (listed, not dropped or owned).
+{const r=detect(canvas(rect=>{rect(40,60,63,63,INK);rect(67,40,67,55,INK);}));assert.strictEqual(r.features.length,2,'two lines stay drawn');}
+{const r=detect(canvas(rect=>{rect(50,58,63,66,INK);rect(67,40,67,55,INK);}));
+ const left=r.skipped.filter(k=>k.reason==='grid contact, left to the outline');assert.strictEqual(left.length,1);
+ assert.ok(!r.merged.some(m=>m.name===left[0].name));
+ const owned=new Set([...r.merged,...r.keptRims].flatMap(m=>m.pixels));for(let y=40;y<=55;y++)assert.ok(!owned.has(y*120+67),'its pixels stay free '+y);}
+// A stroke with a third or more of its cells beside another line's ink fuses with it: left to the outline.
+{const r=detect(canvas(rect=>{rect(40,52,63,53,INK);rect(20,45,100,46,INK);}));
+ assert.ok(r.skipped.some(k=>k.reason==='fuses with outline'));assert.strictEqual(r.features.length,0);}
+// A drawn line beside a dark shade owns the dark pixels within 2 px, not the shade beyond.
+{const shade=[90,60,40],r=detectDetailStrokes(canvas(rect=>{rect(30,58,69,60,INK);rect(30,61,69,75,shade);}),[...palette,{hex:'#5a3c28',rgb:shade}],'#050505','#faf8f0',step);
+ assert.strictEqual(r.features.length,1);const rim=new Set(r.keptRims[0].pixels);
+ for(let x=34;x<66;x++)assert.ok(rim.has(61*120+x)&&rim.has(62*120+x)&&!rim.has(64*120+x),'shade row '+x);}
+// Two small dots whose footprints touch both stay dots (a dotted pattern).
+{const r=detect(canvas(rect=>{rect(36,42,41,47,INK);rect(46,52,51,57,INK);}));assert.strictEqual(r.cores.length,2);assert.ok(!r.merged.some(m=>m.reason==='grid-contact'));}
 console.log('source-detail-strokes: ok');
+// Two detected lines meeting end to end in one grid cell (an apron fold broken in the source) both stay
+// drawn, so they share that cell: the build must not stop on it (dark-skin smith source, 2026-12-04).
+{const {PNG}=require(require.resolve('pngjs',{paths:[__dirname,process.cwd()]})),{buildNative,parsePalette}=require('./build-palette-native.cjs');
+ const c=canvas(rect=>{rect(12,12,107,107,INK);rect(18,18,101,101,SKIN);rect(30,60,49,60,INK);rect(53,63,70,63,INK);}),im=new PNG({width:c.width,height:c.height});c.data.copy(im.data);
+ const outlinePolicy={version:1,layout:'joint-source-band',width:1,background:'#FAF8F0',backgroundTolerance:10,colors:['#050505'],sourceStrokeColors:['#050505'],sourceInkRoles:[{name:'ink',kind:'stroke',color:'#050505',paletteColors:['#050505'],observation:'fixture contour'}],detailStrokes:{version:1,method:'isolated-source-marks'}};
+ const r=buildNative(PNG,im,parsePalette({colors:['#FAF8F0','#050505','#EBBEA5']}),20,20,'#FAF8F0','source-region-area',null,null,null,{version:1,visibility:'not-visible',observation:'fixture',eyes:[]},null,outlinePolicy);
+ assert.strictEqual(r.formReport.detailStrokes.used,2,'both lines are placed');}

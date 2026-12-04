@@ -114,6 +114,10 @@ function derive(source,palette,materials,{flat=12,minArea=32,farColor=16,ring=8,
  materials.forEach(m=>{if(m.line!==undefined&&m.line!==true)throw Error('line must be true when declared: '+m.material);});
  const enclosed=(p,m)=>{const x=p%w,y=Math.floor(p/w);for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const a=x+dx,b=y+dy;if(a<0||b<0||a>=w||b>=h)return false;if(owner[nearest((b*w+a)*4)]!==m)return false;}return true;};
  const lineIds=new Set(materials.flatMap((m,i)=>m.line?[i]:[]));let continued=0;
+ // A line one or two pixels wide has no flat core, so nothing above seeds it and the continuation
+ // below never reaches it: the fill floods take the whole contour (a thin-lined face met the
+ // background directly). Its ridge pixels (the same test as the continuation) seed the line.
+ let ridgeSeeds=0;if(lineIds.size)for(let p=0;p<w*h;p++){if(label[p]>=0)continue;const m=owner[nearest(p*4)];if(lineIds.has(m)&&ridge(p)){label[p]=m;queue.push(p);ridgeSeeds++;}}
  if(lineIds.size){for(let q=0;q<queue.length;q++){const p=queue[q];if(!lineIds.has(label[p]))continue;const x=p%w,y=Math.floor(p/w);for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const a=x+dx,b=y+dy;if(a<0||b<0||a>=w||b>=h)continue;const n=b*w+a;if(label[n]<0&&owner[nearest(n*4)]===label[p]&&(ridge(n)||enclosed(n,label[p]))){label[n]=label[p];queue.push(n);continued++;}}}}
  for(let q=0;q<queue.length;q++){const p=queue[q],x=p%w,y=Math.floor(p/w);for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const a=x+dx,b=y+dy;if(a<0||b<0||a>=w||b>=h)continue;const n=b*w+a;if(label[n]<0){label[n]=label[p];queue.push(n);}}}
  // A shared-colour flat area belongs to a material that lists its colour. The plain flood hands
@@ -134,7 +138,7 @@ function derive(source,palette,materials,{flat=12,minArea=32,farColor=16,ring=8,
   regions.push({id:`${mat.material}-${counts[m]++}`,material:mat.material,polygon:[[x,y],[e,y],[e,y+1],[x,y+1]],colors:mat.colors,baseColor:mat.baseColor,boundaryRoles:[],observation:mat.observation??'Material table observation; each connected flat area votes once and transition pixels take the nearest area.'});x=e;}}
  const map=new PNG({width:w,height:h});for(let p=0;p<w*h;p++){const c=rgb[hex.get(materials[label[p]].baseColor)];map.data.set([...c,255],p*4);}
  const inventory=materials.map(m=>({id:m.material,decision:'assigned',regionIds:regions.filter(r=>r.material===m.material).map(r=>r.id),observation:m.observation??'Material table observation.'})).filter(i=>i.regionIds.length);
- return {regions,inventory,map,lineMarks,lineContinuityPixels:continued,thinAreasJoinedToLine:joined,sharedAreasToListingMaterial:relisted,offPaletteFlatAreas:offPalette.sort((a,b)=>b.distance-a.distance),summary:materials.map((m,i)=>({material:m.material,rows:counts[i],pixels:label.reduce((s,v)=>s+(v===i),0)}))};
+ return {regions,inventory,map,lineMarks,lineContinuityPixels:continued,lineRidgeSeeds:ridgeSeeds,thinAreasJoinedToLine:joined,sharedAreasToListingMaterial:relisted,offPaletteFlatAreas:offPalette.sort((a,b)=>b.distance-a.distance),summary:materials.map((m,i)=>({material:m.material,rows:counts[i],pixels:label.reduce((s,v)=>s+(v===i),0)}))};
 }
 module.exports={derive};
 
@@ -143,5 +147,5 @@ if(require.main===module){
  for(const k of ['source','palette','materials','out','map'])if(!o[k])throw Error('Missing --'+k);
  const r=derive(PNG.sync.read(fs.readFileSync(o.source)),parsePalette(JSON.parse(fs.readFileSync(o.palette))),JSON.parse(fs.readFileSync(o.materials)),{flat:o.flat?+o.flat:12});
  fs.writeFileSync(o.out,JSON.stringify({regions:r.regions,inventory:r.inventory})+'\n',{flag:'wx'});fs.writeFileSync(o.map,PNG.sync.write(r.map),{flag:'wx'});
- console.log(JSON.stringify({regions:r.regions.length,lineMarks:r.lineMarks,lineContinuityPixels:r.lineContinuityPixels,thinAreasJoinedToLine:r.thinAreasJoinedToLine.length,sharedAreasToListingMaterial:r.sharedAreasToListingMaterial,offPaletteFlatAreas:r.offPaletteFlatAreas,materials:r.summary},null,1));
+ console.log(JSON.stringify({regions:r.regions.length,lineMarks:r.lineMarks,lineContinuityPixels:r.lineContinuityPixels,lineRidgeSeeds:r.lineRidgeSeeds,thinAreasJoinedToLine:r.thinAreasJoinedToLine.length,sharedAreasToListingMaterial:r.sharedAreasToListingMaterial,offPaletteFlatAreas:r.offPaletteFlatAreas,materials:r.summary},null,1));
 }
