@@ -4,7 +4,13 @@
 
 ## 실행 명령
 
-새 눈 입력은 `placement: "source-partitions"`, `geometryPolicy: "source-stroke-fill"`을 함께 지정한다. 각 역할의 `geometry`는 `stroke`(선), `fill`(동공·홍채 등 면), `feature`(반사광 등) 중 하나다. 선만 `width: 1`을 요구한다. `closed: true`는 실제로 하나의 내부를 둘러싼 테두리에만 사용하며, 옆 무늬나 눈썹을 같은 테두리로 묶지 않는다. 같은 어두운 RGB라도 동공 면과 테두리는 공간 관찰로 구분한다. 입력 누락·선 연결/틈 손실·필수 면 소실은 차단한다.
+새 눈 입력은 `placement: "source-partitions"`(또는 측정 후 구성하는 `"source-construction"`, [설계](eye-construction-design.md)), `geometryPolicy: "source-stroke-fill"`을 함께 지정한다. 각 역할의 `geometry`는 `stroke`(선), `fill`(동공·홍채 등 면), `feature`(반사광 등) 중 하나다. 선만 `width: 1`을 요구한다. `closed: true`는 실제로 하나의 내부를 둘러싼 테두리에만 사용하며, 옆 무늬나 눈썹을 같은 테두리로 묶지 않는다. 같은 어두운 RGB라도 동공 면과 테두리는 공간 관찰로 구분한다. 입력 누락·선 연결/틈 손실·필수 면 소실은 차단한다.
+
+눈 테두리의 소유 다각형은 원본 선 단면 전체를 포함해야 한다. 내부 색면에서 임의의 고정 폭만 넓혀 정하지 않는다. 닫힌 테두리 역할에는 필요시 `interiorRoles`로 실제 안쪽의 면·반사 역할 이름을 지정하여 바깥 피부/얼굴색 유입을 막는다. 출처 미정의 주변 잉크는 두께 검사에서 면제하지 않는다. 같은 색의 실제 주변 채움은 별도 눈 역할 또는 재질 계획의 `geometry: "fill"` 관찰로 구분한다.
+
+눈의 `contextRoles`에는 홍채 관찰 영역의 가장자리에도 존재하는 피부·흰자 같은 `baseRoles`의 채움 역할만 지정한다. 이 역할은 경계 화소를 홍채색으로 강제하지 않도록 분류에 함께 참여한다. 보호 동공이나 선은 넣지 않는다. 같은 RGB가 동공/속눈썹 또는 반사/흰자에 쓰이면 해당 partition의 역할이 우선한다. 실제 눈 밖은 기존 재질 배정색을 이어받는다. `role.samplePoints`를 지정하면 `samples`와 같은 순서의 원본 정수 좌표 `[x,y]`를 넣는다. 현재 원본 RGB와 일치해야 하며, 재질에 해당하는 context 표본은 실제 소유 재질도 일치해야 한다. 새 원안에 옛 RGB나 머리 경계 표본을 피부색으로 재사용하지 않는다. 해당 지점이 그 역할에 속한다는 의미까지 관찰했다면 `role.verifySampleOwnership: true`를 함께 지정한다. 이 경우 samplePoints가 눈 소유 영역 안에서 실제로 그 역할로 분류돼야 하며, partition이 눈꺼풀·홍채 테두리를 다른 색 역할로 강제하면 격자 배치 전에 중단한다. 단순 색 표본은 이 옵션을 켜지 않으며 기존 분류 결과를 바꾸지 않는다.
+
+`outlinePolicy.sourceInkRoles[].family`는 원본에서 이어지는 선의 서로 다른 색 역할에만 같은 이름을 준다. 연결 판단은 공유하되 각 역할의 색은 유지한다. 실제 배경 틈을 잇거나 주변 채움 면을 선으로 바꾸는 권한은 아니다. 미지정 입력은 기존 색별 연결 방식을 유지한다.
 
 입 같은 내부 선은 `formPolicy.placement: "source-path"`로 원본 경로와 인접 면을 배치한다. 눈과 내부 선이 같은 격자 칸을 요구하면 차단한다. 원본 영역·색 역할 관찰은 여전히 필요하며, 이름으로 캐릭터를 판별하거나 목적지 도트를 지정하지 않는다. 과거 입력의 저수준 재현은 유지하지만 새 제작의 필수 검사를 우회하지 못한다.
 
@@ -37,6 +43,8 @@ node scripts/run-pixel-workflow.cjs verify /absolute/path/new-run
 }
 ```
 
+신규 원안은 비픽셀 일러스트다. `pixel-designed`와 `native-grid`는 새 제작 입구에서 차단한다. 정확한 native 파일을 재래스터화하지 않는다. 사용자 고정 크기는 `selection.mode: user-fixed`와 1단계 `execution.fixedGridUserRequest`로 묶고, 해당 격자의 실제 시험 PNG 한 세트와 모든 경계·용량 검수를 요구한다. 미지정 크기는 기존 후보 비교를 사용한다.
+
 ## contract.json
 
 | 필드 | 의미 |
@@ -46,7 +54,7 @@ node scripts/run-pixel-workflow.cjs verify /absolute/path/new-run
 | `width`, `height`, `scale` | native 가로/세로, 정수 표시 배율 1–8. 원안 캔버스는 `[width×scale, height×scale]` |
 | `background`, `paletteCount`, `alpha` | 팔레트에 있는 배경색, 목록 색 수, 현재 생성 경로는 `opaque` |
 | `displayTarget` | 실제 사용 크기·위치의 설명 |
-| `sourceAssessment` | `status: READY_FOR_CONVERSION`, `representation: pixel-designed`, `sourceSha256`, 직접 관찰한 `observation` |
+| `sourceAssessment` | `status: READY_FOR_CONVERSION`, `representation: illustration`, `sourceSha256`, 직접 관찰한 `observation` |
 | `gridPlacement` | `mode: fixed-asset-grid`, `canvas`, `cell: scale`, `origin: [0,0]`, `sourceSha256` |
 | `sourceToNative` | `scaleX/scaleY: 1/scale`, `offsetX/offsetY: 0` |
 | `eyePolicy` | 눈의 실제 구성·원본 소유 영역·고정 역할색 |
@@ -54,9 +62,17 @@ node scripts/run-pixel-workflow.cjs verify /absolute/path/new-run
 | `outlinePolicy` | 외곽선을 사용하는 경우 아래의 공동 배치 정책 |
 | `materialPlan` | 배정 계획 JSON의 파일 증거 |
 | `pixelDecision`, `outlineDecision` | 선택한 규격과 이유. 외곽선 정식 경로는 `mode: continuous`, `width: 1`, `colorPolicy: darker-local-material` |
-| `features` | `{id, sourceObservation, criterion}` 목록. 캐릭터는 `eyes/nose/mouth/skin/outline` 필수. 손·접촉 등 실제 필요한 항목을 추가 |
+| `features` | `{id, sourceObservation, criterion, placement?}` 목록. 캐릭터는 `eyes/nose/mouth/skin/outline` 필수. 손·접촉 등 실제 필요한 항목을 추가. `placement`는 아래 참고 |
 | `requiredFindings` | 사용자가 지적한 미해결 결함 ID 목록. 이후 검수에서 누락 금지 |
-| `stageChecks` | `version: 3`, 1–4단계의 완료 기록. 해당 파일·실행 입력·배정표를 결속 |
+| `stageChecks` | `version: 4`, 1–5단계의 완료 기록. 해당 파일·실행 입력·배정표·공동 배치 증거를 결속 |
+
+`features[].placement`는 그 특징을 격자가 **어떻게** 지키는지 밝힌다. 반 칸보다 얇은 내부 표식(코, 눈썹, 주름)은 면적 투표에서 지고, 목록에 기준이 있어도 아무 정책이 배치하지 않으면 조용히 사라진다.
+
+- `{route:"formPolicy", feature:"<이름>"}`: `formPolicy`가 선언한 선. 실행 뒤 그 선의 칸이 0이면 중단.
+- `{route:"measured", sourceRegion:[x,y,w,h], color:"#RRGGBB"}`: 일반 면적·외곽선 배치로 남는다고 관찰한 표식. 실행 뒤 영역 아래 칸에 그 색이 하나도 없으면 중단. 영역은 표식 자체에 둔다. 같은 색의 다른 선이 들어가면 검사가 무의미해진다.
+- `{route:"omitted", reason:"..."}`: 이 격자에서 빼기로 한 결정. `run.json`의 `featurePlacement`에 남아 검수에서 보인다.
+
+캐릭터의 `nose`·`mouth`는 경로가 필수다. 측정 통과는 표식이 남았다는 뜻일 뿐 바르게 읽힌다는 뜻이 아니다.
 
 부분 수정은 선택적으로 `baseline`, `allowedRects`, `protectedRects`를 선언하여 영역 밖 불변을 검사한다. 이 사각형은 **수정 범위 제한**이며 목적지 도트를 칠하는 지시가 아니다. 부분 수정의 기술적 불변을 형태 개선으로 보고하지 않는다.
 
@@ -78,9 +94,27 @@ node scripts/run-pixel-workflow.cjs verify /absolute/path/new-run
 - `applyEyePolicy`가 반환한 `sourceRoleMap`을 실제 원안과 먼저 대조한다. 위쪽 속눈썹까지 눈 소유 영역에 들어가는지, 홍채 경계·동공·반사가 올바른 역할인지 확인한다. 원본 관찰 경로이며 목적지 도트 지정이나 자동 해부학 인식이 아니다. 단순한 점눈도 관찰된 하나의 형태로 명시하며 홍채를 새로 만들지 않는다.
 - 중앙 동공과 홍채 가장자리가 같은 어두운 색이면 RGB 표본만으로 구별하지 않는다. 관찰된 중앙 영역과 주변 홍채를 겹치지 않는 소스 `partitions`로 나누고, 동공 역할은 실제 중앙 영역에서만 허용한다. 색의 존재와 별개로 원본의 동공 위치·홍채 비율을 비교한다.
 
-원본에서 확인한 축 방향의 조밀한 타원 동공에는 보호된 `fill` 역할에 `shape: "source-oval"`을 지정할 수 있다. 원본 역할 마스크의 폭·높이·중심을 공동 배치하며 흰자·반사·다른 보호 역할을 침범하거나 중심을 축별 반 칸 이상 이동해야 하면 차단한다. 모든 눈을 타원으로 강제하는 옵션이 아니며 원안 관찰 없이 사용하지 않는다.
+**잉크로 그린 홍채 테두리.** 애니메이션식 눈은 홍채 둘레를 외곽선과 같은 어두운 색으로 그리는 경우가 많다. 이 테두리가 어느 partition에도 속하지 않으면 `baseRoles`의 눈꺼풀 획으로 분류된다. 그러면 작은 눈에서 눈꺼풀 골격이 흰자와 홍채 사이를 세로로 가르거나, 원본에 없는 아래 테두리를 만들어 고리가 된다. 홍채 전체를 하나의 partition으로 두고 동공 역할을 함께 허용하면, 같은 RGB의 테두리가 보호 동공으로 들어가 동공이 커진다. 따라서 테두리를 포함한 홍채를 **동공을 둘러싼 고리 조각들**(왼쪽·오른쪽·아래 등 서로 겹치지 않는 다각형, 역할 `iris`, `iris-dark`, 필요하면 흰자·`light`)과 **중앙 동공 조각**(역할 `pupil`, 필요하면 `iris-dark`)으로 나눈다. 고리 조각에는 `pupil`을 허용하지 않으므로 테두리 화소는 가장 가까운 홍채 음영 역할로 분류된다. 흰자와 홍채 조각 사이에 틈을 남기지 않는다. 1~2px 틈의 테두리도 별도 눈꺼풀 성분이 된다.
+
+**조각이 칠하지 않는 것.** 고리 조각이 눈의 바깥 윤곽선(흰자 너머의 검은 눈 테두리)이나 다각형 안으로 들어온 피부까지 덮어도, 그 화소가 모든 조각 역할보다 눈 주변 재질 색(눈 창 안, 다각형 밖에 한 칸 이상 있는 피부·외곽선 잉크)에 더 가까우면 주변 재질에 남는다(`partitionPixelsLeftToSurroundingMaterial`). 조각 역할과 같은 팔레트 색은 조각이 결정한다. 이 규칙은 홍채 테두리처럼 초록 기가 있는 어두운 색을 홍채 음영에 두고, 중성 검정 윤곽만 외곽선으로 돌린다. 중성 검정 홍채 테두리도 외곽선 잉크로 남을 수 있으므로 저장 칸에서 홍채 둘레를 확인한다.
+
+실행 보호:
+
+- 눈꺼풀 같은 획의 원본 성분 수를 셀 때 **한 칸 면적의 1/4 미만인 조각**(안티앨리어싱 점)은 제외하고 `ignoredSourceFragments`로 보고한다. 모든 조각이 작으면(작은 표식) 제외하지 않는다.
+- `closed: false` 획의 원본 화소가 이미 내부를 둘러싸면 `Open stroke encloses a source interior`로 중단한다. 원인은 대개 위의 테두리다.
+- 선택 역할(`required: false`)이어도 원본 면적이 **두 칸 이상**인데 배치에서 0칸이 되면 `erased an observed plane`으로 중단한다. 반사(`feature`)는 제외한다.
+- 열린 눈꺼풀 획이 원본에서 **두 줄 두께**인 곳(경로가 비운 칸의 자기 잉크가 반 칸 이상이고, 옆 경로 칸과 합쳐 1.5칸 이상)이 있으면 `source mass of two rows`로 중단한다. 1도트 경로만 남기면 둘째 줄이 옆 채움(대개 어두운 홍채)으로 넘어가 굵은 눈꺼풀이 얇은 선과 넓은 홍채 띠가 된다. 원본을 보고 그 역할에 `thickness: "source"`(관찰된 둘째 줄을 같은 잉크의 면으로 유지, 외곽선색 면은 fill이라는 규칙과 같은 근거) 또는 `"one-dot"`(1도트로 얇게)을 지정한다. 두 경우 모두 해당 칸을 `thickStrokeCells`로 보고한다. 1.25칸 두께처럼 반올림하면 한 줄인 띠는 해당하지 않는다.
+- 위상·고리 실패 메시지에는 원본 성분의 픽셀 수·범위(`sourceComponents`)와 배치 칸(`nativeCells`)이 들어간다. 다각형을 깎아 통과시키기 전에 그 성분이 실제로 무엇인지 원본에서 확인한다.
+
+원본에서 확인한 축 방향의 조밀한 타원 동공에는 보호된 `fill` 역할에 `shape: "source-oval"`을 지정할 수 있다. 원본 역할 마스크의 폭·높이·중심을 공동 배치하며 흰자·반사·다른 보호 역할을 침범하거나 중심을 축별 반 칸 이상 이동해야 하면 차단한다. 모든 눈을 타원으로 강제하는 옵션이 아니며 원안 관찰 없이 사용하지 않는다. 동공이 칸 경계에 걸쳐 칸별 투표에서 어두운 홍채에 지면(원본 약 2칸 → 1칸) 이 옵션을 검토한다. 같은 색의 1/4칸 미만 안티앨리어싱 조각은 타원 형태 판단에서 제외하고 `ignoredSourceFragments`로 보고한다.
 
 ### 외곽선
+
+닫힌 눈 테두리가 같은 색의 넓은 무늬와 붙어 있으면 stroke 역할에 `anchor: "interior"`와 `interiorRoles`를 명시할 수 있다. 관찰된 안쪽 면을 먼저 격자에 놓고 그 밖에 1도트 테두리를 함께 배치한다. 선의 전체 덩어리 중심선으로 눈 형태를 결정하지 않는다. 원본 선 범위를 벗어나거나 닫힘·연결을 유지할 수 없으면 차단한다. 열린 눈꺼풀이나 채움 눈에 자동 적용하지 않는다.
+
+붙은 무늬는 같은 stroke 역할의 `attachedFill: {role, sourcePolygon, observation}`으로 관찰한다. `role`은 같은 출력색을 쓰는 별도 fill 역할이어야 한다. 실제 닫힌 테두리의 관찰 폭 밖이며 해당 소스 다각형 안에 있는 잉크만 그 fill로 넘긴다. 다각형 전체를 칠하거나 검사에서 면제하지 않는다. 테두리 안쪽 색이 바깥으로 나가거나 바깥 면색이 안쪽으로 들어가는 배치는 양쪽 모두 차단한다. 이 옵션 없는 기존 역할은 기존 배치 경로를 유지한다.
+
+격자 칸이 눈 영역과 무늬 영역에 걸친 경우에도 `attachedFill`의 원본 관찰 창 안에서 이미 배정된 같은 잉크색만 무늬 역할로 집계한다. 창 밖의 소속 불명 잉크는 계속 중복 선 검사 대상이다. 닫힌 면 바깥의 비슷한 RGB를 홍채로 해석하지 않도록 `contextRoles`로 관찰된 외부 재질을 선언하며, 필요한 외부 역할이 없으면 중단한다.
 
 `outlinePolicy`의 필수 골격:
 
@@ -108,7 +142,30 @@ node scripts/run-pixel-workflow.cjs verify /absolute/path/new-run
 
 `joint-source-band`는 `formPolicy`의 필수 선을 소유권으로 받아 함께 배치하므로 `mode`가 필요 없다. 사용하지 않는 `mode`를 통과용으로 넣지 않는다. `mode: "source-silhouette-width"`는 `layout`이 없는 구 외곽선 경로에서만 필수 선과 함께 요구된다.
 
+**안쪽 선 색(`interiorShade`, 선택).** `outlinePolicy.interiorShade: [{material, color, observation}]`. 배치된 잉크 칸 중 상하좌우의 잉크 아닌 이웃이 모두 선언된 한 재질이고 8방향 이웃에 배경이 없는 칸은, 그 재질의 선언 색(재질 색 중 하나, 잉크 색 불가)으로 바뀐다. 바깥 윤곽, 서로 다른 재질 사이의 선, 눈·필수 특징 칸은 잉크로 남는다. 머리 가닥처럼 가는 안쪽 선이 많은 면에서, 8px 칸의 1칸 잉크가 바깥 윤곽과 같은 무게가 되어 잡음처럼 보일 때 쓴다. 적용 재질은 관찰자가 고르며 저장 감사도 같은 결정으로 검사한다(`interiorShade` 보고).
+
+**작은 표식(`detailStrokes`, 선택·실험).** `outlinePolicy.detailStrokes: {version: 1, method: "isolated-source-marks", maxCells: 8}`. 기본은 꺼짐이며 `maxCells`(1~32, 생략 시 8)는 표식의 최대 길이(칸)다. 값이 틀리면 중단한다. 입·코·눈썹·작은 눈처럼 다른 잉크와 떨어져 전경 안에 있는 짧은 표식을 원본에서 찾아, 선택(`optional`) `source-path` 선으로 관찰된 `formPolicy` 선과 함께 놓는다. `sampling: source-region-area`와, 관찰된 `formPolicy`가 있으면 그 특징이 모두 `stroke`이고 배치가 `source-path`여야 한다. 첫 번째 `sourceInkRoles` 색만 쓴다.
+
+- 건드리지 않는 것: 한 칸 면적 이상을 둘러싼 닫힌 고리(단추·버클), 선언된 보이는 눈과 관찰된 선의 `sourceRegion` 및 그 둘레 한 칸.
+- 다음 표식은 그리지 않고 외곽선 단계에 돌려준다: 칸의 3분의 1 이상이 다른 선의 잉크 옆에 놓이는 선(`fuses with outline`), 더 강한 표식과 칸이 닿는 두 칸 이상의 가는 선(`grid contact, left to the outline`). 그리는 표식은 주변 2px 안에서 둘레 중앙값보다 어두운 화소도 소유한다.
+- 두 칸 변 길이보다 화소가 적은 표식은 그리지 않는다. 그리는 표식의 경로 칸은 원본 잉크가 뚜렷이 더 많은 이웃 칸으로 옮긴다(외곽선 단계와 같은 위상 보호, 기록은 `inkSnaps`).
+- 단순화: 서로 한 칸을 띄울 수 없는 표식은 약한 쪽을 **버린다**. 세 줄 이하의 중심부 있는 표식(작은 눈)은 점으로 줄이고, 비슷한 높이와 크기의 두 눈은 같은 방식으로 그린다. 점을 둘 칸이 모두 다른 윤곽선과 닿으면 점으로 바꾸지 않고, 그 표식과 짝, 그 표식 때문에 버린 표식을 원래 배치에 돌려준다.
+- 실행 기록의 `formReport.detailStrokes`에 `merged`(버리거나 점으로 줄인 표식)와 `cores`(점 위치, `outlineContact`)를 기록한다. 형태 단계가 선을 놓지 못한 표식(`joint-geometry-unresolved` 등)도 원래 배치에 돌려준다. 돌려준 표식은 이름과 이유를 `released`에 기록한다. 관찰된 필수 특징이 `merged`에 있으면 `formPolicy`나 `eyePolicy`에 직접 선언한다.
+- 선으로 놓을 표식이 없어도 점 찍기와 보고는 실행된다.
+- 블라인드 판정(2026-12-04, 같은 계열 판정자 3명, 끈 결과와 켠 결과가 다른 21곳, κ 0.82): 켠 쪽 11곳(32칸), 끈 쪽 10곳(16칸). 켠 쪽이 이긴 곳은 입 4건, 작은 코, 머리 가닥, 주름 한 줄, 단추다. 진 곳은 세 갈래다. 가는 곡선의 계단을 잉크가 적은 칸에 두는 경우(3곳), 흐린 접힘선과 윤곽선 끝을 짧은 토막이나 혹으로 그리는 경우(3곳), 점무늬 위치가 바뀌는 경우(3곳 득, 3곳 실)다. 이후 수정으로 진 곳 중 궁수 곡선·선장 접힘선·선장 소매 단추·우주인 입 끝·광부 접힘선·광부 윤곽선 끝의 혹 6곳이 끈 결과와 같아졌다. 남녀 그림에서 소매 쐐기·코 점·머리 윤곽·입 끝 4곳이 좋아졌다(블라인드 2차·3차, 3:0 또는 2:1). 광부 위 주름은 외곽선 단계에 돌려줬지만 여전히 끈 결과보다 나쁘다(3:0). 점무늬는 득실이 같다. 개선이 확정되지 않았으므로 켠 결과를 끈 결과 및 원안과 직접 비교한다.
+- 다른 계열 판정(2026-12-04, Codex gpt-6-astra 1회, 최종 켠 결과와 끈 결과가 다른 13곳 37칸): 켠 쪽 12곳(36칸), 끈 쪽 1곳(정원사 물뿌리개 구멍 점). 판정자 1명이므로 일치도는 없다.
+- 끝과 끝이 한 칸에서 만나는 두 선은 둘 다 그리므로 그 칸을 함께 소유한다. 같은 잉크라 충돌이 아니다. 관찰된 형태나 눈과 겹치는 경우는 그대로 중단한다.
+- 어두운 피부 원안(대장장이, 가는 선) 1건: 위 칸 공유 때문에 켠 쪽이 중단됐고 고친 뒤 통과했다. 켜면 어두운 앞치마의 짙은 접힘 그늘 일부를 잉크 선으로 그린다(미판정). 끄든 켜든 실루엣을 잃던 기본 변환 결함은 재질 지도의 능선 씨앗(아래 선 재질 항목)으로 고쳤다.
+
+**얇은 홑선(`standaloneLines`, 선택·실험).** `outlinePolicy.standaloneLines: true`. 기본은 꺼짐이며 불리언이 아니면 중단한다. 반 칸보다 얇아 옆 면의 그늘색으로 분류된 선 가운데, 기존 잉크에 닿지 않고 두 칸 이상 이어지는 것을 잉크로 되살린다. 옷 밑단·주름처럼 가는 선이 많은 원안에 쓴다. 이미 굵은 선 그림에서는 버클 안쪽 테두리 같은 조각을 주워 나빠지므로 켜지 않는다.
+
+두 설정은 서로 독립이다. 켜거나 끄면 `outlinePolicy`가 바뀌므로 `boundaryPolicySha256`을 다시 계산하고 해당 단계의 검수를 다시 받는다.
+
+이 기능과 함께 바뀐 공통 동작(설정과 무관): 선택(`optional`) 선이 탐색 영역에 잘려도 실행을 막지 않고 보고만 한다. 재질 분할이 선 자신의 색을 준 선 둘레 화소는 중단 대신 주변색 집계에서 뺀다. 재질 저장 감사는 형태 단계가 배치한 선과 채움 칸을 허용한다. 필수 선의 잘림은 계속 차단한다.
+
 검사 범위는 선언된 원본 선 영역이다. `outsideDeclaredBand`를 전체 외곽선 검사 완료로 해석하지 않는다. 실제 선 누락·곡선 흐름·색면의 외부 노출을 초안과 별도로 비교한다.
+
+`mixed` 재질의 외부 경계는 원본 전경 점유율에서 별도로 배치한다. 같은 색의 넓은 재질 면을 중심선으로 축소하지 않으며, 기존 외부 선 경로를 교체한다. 내부의 닫힌 틈과 고립된 선은 이 외부 경계 경로에 포함하지 않는다. `sourceExteriorRequired`가 있는 실행은 원본에서 계산한 `sourceExterior`의 점유·선색 검사까지 실행해야 통과하며, 새 경로/채움 기록과 저장본이 일치한다는 이유만으로 원안 형태 보존을 인정하지 않는다. 정수 격자의 모서리 단순화와 실제 인상은 별도 시각 검수 대상이다.
 
 ### 재질
 
@@ -123,6 +180,25 @@ node scripts/run-pixel-workflow.cjs verify /absolute/path/new-run
 - `protectedFeatures`: `{role, rect, sourcePolygon?, observation}`. 눈 다각형과 동일한 보호 형태를 사용한다.
 - `inventory`: `{id, decision: assigned|preserved|absent, regionIds, observation}`. 전체 부위를 확인하며 미확인을 preserved로 바꾸지 않는다.
 
+`regions`가 비어 있으면 재질 제약이 없어서, 색이 비슷한 다른 재질의 팔레트색이 고립 칸으로 섞인다(예: 가죽 주머니에 머리색, 렌치에 흰자색). 이를 막으려면 재질표를 관찰하고 `scripts/derive-material-regions.cjs`로 영역을 만든다.
+
+- 재질표: `[{material, colors, baseColor, observation, lineMarks?, line?}]`. 어느 팔레트색이 어느 재질을 이루는지만 적는다.
+- 선 재질: 외곽선 잉크 재질에 `line: true`를 적으면, 평면 씨앗이 없는 3~4px 선(주머니 가장자리, 목선, 주름)이 그 재질로 이어진다. 조건은 가장 가까운 팔레트색이 그 재질의 고유색이고, 어느 방향으로든 2~4px 양옆보다 24 이상 어두운 선 중심이거나 상하좌우가 모두 그 재질색인 화소다. 굵은 선의 한쪽 안티앨리어싱 가장자리는 늘지 않는다. 다른 재질에는 쓰지 않는다(어두운 옷 그림자가 외곽선을 먹는다).
+  - 평평한 잉크가 없는 1~2px 선도 같은 조건(가장 가까운 색이 선 재질 고유색이고 능선)을 만족하는 화소가 스스로 씨앗이 된다(`lineRidgeSeeds`). 전에는 평평한 잉크에서만 이어 자라서, 가는 선 원안(대장장이)의 얼굴·셔츠 윤곽이 통째로 사라졌다. 그 결과 외곽선 단계가 실루엣을 잃고 얼굴·팔이 배경색이 됐다. 배치 9건 블라인드(2026-12-04, 판정자 3명, κ 0.64, 바뀐 149곳): 새 쪽 41곳(264칸), 이전 쪽 26곳(115칸), 나머지는 비김이고, 모든 사례에서 새 쪽이 같거나 앞섰다. 이전 쪽이 이긴 곳은 선장의 떨어진 칸·끊긴 띠, 마법사 홍채가 검게 칠해진 곳, 속눈썹 근처의 잉크 칸이다. 이 곳들의 재질 지도를 원본과 대조했다. 새 지도가 원본에 더 충실했다(마법사 홍채 아래 윤곽·속눈썹, 선장 금색 띠와 코트 사이의 실제 이음선). 손실은 지도 오류가 아니라 작은 특징에 선이 몰릴 때의 격자 용량 문제다. 씨앗을 좁히는 네 가지 변형(선 두께 3px 이하, 길이 16px 이상, 평평한 잉크 옆 제외, 작은 덩어리 제외)은 진 곳을 고치지 못하거나 대장장이 윤곽을 다시 끊어 채택하지 않았다. 격자 용량 쪽 시도로, 원본 잉크가 칸의 20% 미만이고 이웃 칸 잉크의 절반 미만인 경로 끝 칸(테두리·배경 접촉·고정 칸 제외)을 선에서 빼 보았다. 블라인드(2026-12-04, 판정자 3명, κ 0.375)에서 유지 쪽 47곳, 자르기 쪽 20곳으로 모든 사례에서 유지 쪽이 앞서 되돌렸다. 판정 이유는 짧은 얼굴 획·입이 한 점으로 줄고, 실제 가시 끝(선장 76,5 포함)이 잘린다는 것이었다. 잉크가 적은 경로 끝도 대부분 실제 획 끝이므로, 끝 잉크량만으로 칸을 덜어내는 규칙은 쓰지 않는다. 지도 쪽 대안으로, 가는 선 씨앗을 양쪽 재질이 같거나 한쪽이 배경일 때만 두는 규칙(색 변화만으로 경계가 읽히는 곳엔 선을 두지 않음)도 네 가지로 시험했다(2026-12-04). 씨앗에만 적용하면 선장 버클 안쪽 선이 버클 핀에서 이어지는 성장으로 그대로 들어왔다. 성장 전체에 적용하면 이전 지도에 있던 윤곽까지 바뀌었다(마법사 4,701px, 대장장이 6,455px). 가는 선 씨앗에서 시작한 성장에만 적용하면 지도에서 안쪽 선은 대부분 빠졌지만 변환된 버클은 그대로 끊겼다. 버클 손실은 지도의 선 픽셀이 아니라, 1~1.5칸 폭의 금색 고리가 두 검은 선 사이에서 윤곽 배치에 밀리는 데서 생긴다. 고치려면 윤곽 배치(joint) 단계에서 좁은 면과 선의 우선순위를 다뤄야 한다. 이어서 윤곽 배치 쪽도 함께 바꿔 보았다(2026-12-04). 추적해 보니 버클 손실은 두 군데서 생겼다. 지도가 버클 안쪽 가는 선을 잉크로 두면 면 배치에서 이미 고리 칸이 검게 되고, 지도가 그 선을 바지 재질로 두어도 윤곽 배치의 원본 잉크 지지(어두운 원본 픽셀을 선으로 잇는 판단)가 그 선을 다시 그렸다. 그래서 위 마지막 지도 규칙에, 지도가 면 재질로 정한 픽셀은 잉크 지지에서 빼는 규칙을 더해 시험했다. 버클은 금색 고리로 돌아왔지만 블라인드(판정자 3명, κ 0.35)에서 현재 쪽 90곳, 바꾼 쪽 68곳으로 졌다. 선장은 바꾼 쪽이 24대 17로 앞섰지만, 대장장이에서 49대 18로 크게 졌다(머리선, 소매, 칼라, 멜빵처럼 서로 다른 재질 사이에 실제로 그려진 선이 빠졌다). 색 변화만으로 경계가 읽히는 곳엔 선이 필요 없다는 전제는 판정자들이 받아들이지 않았다. 두 재질 사이의 그려진 선도 지켜야 하므로, 이 규칙은 쓰지 않는다. 용량 조건만 남긴 규칙도 시험했다(2026-12-04). 새 가는 선이 다른 선과 함께 두 칸(16px) 미만의 면 띠를 끼고 있을 때만 그 선을 빼고, 위 윤곽 규칙을 함께 적용했다. 버클은 금색 고리로 돌아왔지만, 대장장이에서 윤곽이 끊겨 얼굴과 셔츠가 배경으로 비었다(2,301칸 변화). 눈으로 봐도 명백해 판정 없이 기각했다.
+- 얇은 선 표식: 중심이 평평하지 않은 3~4px 선(코, 눈썹, 주름)은 평면 씨앗이 없어 주변 면 재질로 넘어간다. 그러면 색 배정에서 잉크가 아니게 되어 외곽선 배치가 보지 못한다. 선 재질에 `lineMarks: [{name, sourceRegion, samples, contextSamples, observation}]`를 관찰해 적으면, 영역 안에서 주변 표본보다 선 표본에 가까운 화소가 그 재질의 씨앗이 된다. 도구는 표식을 스스로 찾지 않는다. 표식이 외곽선에 붙어 있으면 `formPolicy`는 외곽선 가장자리까지 한 성분으로 잡혀 영역을 벗어나므로, 이 경로를 쓴다.
+- 같은 표식은 공유색이라 씨앗이 없는 작은 면(다른 재질의 공유 회색과 같은 단추 중심)에도 쓴다. 생성기는 공유색만으로 된 평면 영역(기본 32px 이상)이 그 색을 갖지 않은 재질로 넘어가면 위치를 대며 중단하고, 팔레트에서 먼 평면 영역은 `offPaletteFlatAreas`로 보고한다. 보고된 영역이 원안의 실제 색이면 팔레트와 재질표에 추가하고, 그라데이션 중간톤이면 그대로 둔다.
+- 색이 모두 다른 재질과 겹치는 재질(갑옷 하이라이트·문장과 같은 흰색인 눈 흰자)은 고유색으로 씨앗을 줄 수 없다. 원안에서 색이 구분되지 않는데 고유색을 새로 만들면 그 색에 가까운 다른 평면(하이라이트·문장)이 모두 그 재질이 된다. 이런 재질은 `lineMarks`로 위치를 선언하면 고유색 없이 허용된다. 표식이 없고 고유색도 없으면 생성기가 중단한다.
+- 공간 결정: 이어진 평면 영역마다 한 번 다수결로 재질을 정하고, 전이 화소(안티앨리어싱)는 가장 가까운 평면 영역을 따른다. 영역의 주된 색(가장 많은 화소가 가장 가까운 팔레트색)이 공유색이면, 소수 화소의 고유색 표로 정하지 않고 아래 공유색 규칙을 따른다. 배경과 가까운 흰 문장이 가장자리 몇 화소의 배경색 표 때문에 배경이 되는 일을 막는다.
+- 선과 면의 경계: 평면 영역은 선 재질(`line: true`) 색조 화소와 다른 색조 화소 사이를 넘어 넓히지 않는다. 어두운 면(그늘진 망토 띠, 짙은 갈색 치마)과 외곽선 사이의 앤티앨리어싱 경사는 한 걸음씩은 평면 기준 안이라, 넘게 두면 면이 외곽선망 전체와 한 영역이 되어 다수인 잉크로 칠해진다. 단, 선 색조 영역에 평면으로 이어지는 면 색조 영역이 선 두께(반폭 4px 이하, `lineWidth` 8)이고 주변 3px 안의 뚜렷이 다른 비선 화소 중 75% 이상이 더 밝으면 그 선의 일부(색이 바뀐 외곽선 구간, 예: 갈흑색 지팡이 발치)로 보고 선에 합친다. 합친 영역은 `thinAreasJoinedToLine`으로 보고한다. 두 외곽선 사이의 가는 어두운 면은 옆이 더 어두워 합쳐지지 않는다.
+- 여러 재질이 쓰는 색: 씨앗에서 제외하고 주변을 따른다. 예: 흰 옷과 눈 흰자가 같은 색인 경우. 주변 중에서도 그 색을 가진 재질만 따른다. 영역에서 8px 안을 전이 화소(평평하지 않은 화소)로만 넓혀 가며, 그 색을 가진 재질이 가장 많이 닿은 쪽을 고른다. 다른 재질의 평평한 띠(단추 중심을 두른 잉크 고리)는 벽이다. 외곽선에 바로 붙은 금속 하이라이트가 잉크로 넘어가지 않고 경사 너머의 강철을 따른다. 바뀐 영역은 `sharedAreasToListingMaterial`로 보고한다.
+- 출력: `{regions, inventory}`를 계획에 넣고, 함께 나오는 지도 PNG를 원안과 대조한다.
+
+이 도구는 의미를 인식하지 않는다. 재질표가 틀리면 영역도 틀린다.
+
+```text
+node scripts/derive-material-regions.cjs --source S.png --palette P.json --materials M.json --out regions.json --map map.png
+```
+
 관찰한 재질의 누락을 막으려면 `roleWitnesses: [{material, points:[[sourceX,sourceY],...], connected:true|false, observation}]`를 기록한다. 얼굴은 이마 위쪽과 아래쪽·볼·턱처럼 같은 피부 면에 속하는 실제 소스 지점을 포함한다. 지정 지점의 재질 배정이 빠졌거나 연결 조건이 깨지면 격자 배치 전에 중단한다. 이 검사는 지정한 소스 관찰 근거를 확인하며 자동 해부학 인식이나 전체 시각 검수를 대신하지 않는다.
 
 `compile(PNG, source, palette, width, height, plan, policies)`가 만든 `map`을 PNG로 저장하고 원본과 직접 비교한다. 분류가 잘못되면 계획을 고친 뒤 재생성한다. 최종 픽셀을 칠하여 계획 오류를 숨기지 않는다.
@@ -131,12 +207,17 @@ node scripts/run-pixel-workflow.cjs verify /absolute/path/new-run
 
 ## 단계 기록
 
-각 레코드는 `stage`, `name`, `status`, `reviewer`, `reference`, `input`, `output`, `palette`, `grid`, `evidence`, `checks`를 가진다. 필수 검사 키는 `stage-gates.cjs`의 `SEVEN_CHECKS`, 세부 관찰은 `detailChecksForStage`가 기준이다.
+각 레코드는 `stage`, `name`, `status`, `reviewer`, `reference`, `input`, `output`, `palette`, `grid`, `evidence`, `checks`를 가진다. 순서는 `stage-gates.cjs`의 `EIGHT_NAMES`다. 공통 의미 검사는 기존 검증 함수를 재사용하지만, 신규 실행은 version 4만 허용한다.
 
-- 1단계: `colorGroups`, `execution: {version:1, route:fixed-asset-grid, sampling:source-region-area, operations:[...], fixedGridUserRequest:"사용자 조건과 선정 근거"}`. `operations`는 사용한 `eyePolicy/formPolicy/outlinePolicy/materialPlan`을 명시한다.
-- 2단계: 서로 다른 격자의 실제 `native/expanded/outlineMask` 증거, 필수 경계 목록, 경계별 `coverage/width/continuity/flow/clearance` 관찰, 선택 이유를 `selection`에 기록한다. 스키마는 `assertCapacitySelection`에서 검증한다.
-- 4단계: `executionOptions('fixed-asset-grid', contract)`와 `assignment: {plan, map}`. input/output은 같은 초안이다. source map은 실행 계획에서 재현되어야 한다.
-- 5–7단계: 같은 격자·팔레트·배정표를 유지한다. 6단계 `action: modified|unchanged`는 실제 파일 차이와 일치해야 한다. 7단계는 이미지를 수정할 수 없다.
+- 1단계: `colorGroups`, `execution: {version:1, route:fixed-asset-grid, sampling:source-region-area, operations:[...], fixedGridUserRequest:"사용자 조건과 선정 근거"}`. `operations`는 사용한 `eyePolicy/formPolicy/outlinePolicy/materialPlan`을 명시한다. 사용자가 크기를 지정하지 않았으면 `fixedGridUserRequest` 대신 `sizeRequest: "unspecified"`를 쓴다. 지정하지 않은 요청 문장을 지어내지 않는다. 이 경우 4단계는 `selection.mode: compare`로 두 개 이상을 비교해야 하며 `user-fixed`는 차단된다.
+- 2단계: 같은 요청에 따라 검수한 비픽셀 원안. 이 출력이 변환 source다.
+- 3단계: `assignment: {plan, map}`. input/output은 같은 원안이다. source map은 실행 계획에서 재현되어야 한다.
+- 4단계: 실제 `native/expanded/outlineMask` 후보, 필수 경계 목록, 경계별 `coverage/width/continuity/flow/clearance`와 선택 이유를 `selection`에 기록한다. 고정 크기는 하나, 미지정은 둘 이상을 시험한다. 후보 PNG는 같은 원안·캔버스·팔레트로 `node scripts/capacity-probe.cjs --source S.png --palette P.json --out DIR --background "#RRGGBB" --ink "#RRGGBB" 128x192 64x96`로 만든다. 출력의 판정은 `UNVERIFIED`이며 확대 PNG를 직접 보고 기록한다.
+- 5단계: `executionOptions('fixed-asset-grid', contract)`와 `layout` JSON 파일 증거. `source-line-layout.evidence(PNG, source, palette, options)`가 만든 결과를 재실행하여 대조한다. `LAYOUT_CHECKS`의 각 시각 항목도 따로 확인한다. 계획이 없는 경우에도 실행 증거는 생략하지 않는다.
+- 6단계: 실제 native 격자 초안. 7단계는 원안 대비 검수이며 이미지를 수정할 수 없다. 수정은 원인 단계로 돌아가 새 실행으로 한다.
+- 8단계: finalize가 잠긴 PNG 복사·재읽기 후 저장 기록을 만든다. verify가 기록과 실제 파일을 다시 확인한다.
+
+`materialPlan.lineLayouts`는 원안의 `sourcePolygon`, `paths`, `planes`를 받는다. 경로는 `id/points/color/priority/observation`, 면은 `id/polygon/axis/colors/observation`이다. 좌표는 원본 공간이다. `priority`는 `required` 또는 근거가 있는 `omit-subcell`이며, 면의 axis는 몸통에서 끝 방향의 원본 관찰이다. 목적지 칸·색 덧칠 지시는 차단한다. 기존 `surfaces` 영역과 중복할 수 없다. 코드가 머리 가닥을 자동 인식하는 것은 아니므로 이 관찰 입력이 필요한 사실을 보고한다.
 
 이전 단계 관찰을 뒤에서 새 결과에 맞춰 고쳐 쓰지 않는다. 변경이 필요하면 새 실행 디렉터리를 만든다.
 
@@ -144,7 +225,7 @@ node scripts/run-pixel-workflow.cjs verify /absolute/path/new-run
 
 `prepare`의 `diagnostics/`는 자동 생성되는 읽기용 중간 결과다. `trace.json`에 실제 실행 단계, PNG·픽셀 해시, 입력 결속과 변환 오류가 기록된다. 실패한 실행의 파일을 덮어쓰지 말고 새 실행 폴더를 사용한다. `BUILT`/변환 완료 상태는 시각 통과 또는 납품 승인이 아니다.
 
-`prepare`의 `review.pending.json`을 별도 파일로 복사해 직접 관찰한 내용을 채운다. 최종 `stageChecks`에는 1–7단계를 넣으며 1–4단계는 실행 시점 계약과 같아야 한다. `gridDraft.native/expanded/grid`는 pending의 실제 격자 초안과 일치해야 한다. `gridDraft.sourceComparison`에는 원안에서 달라진 선 폭·형태·생략을, `gridDraft.visual`에는 격자 초안의 실제 외곽선·필수 형태 검수를 각각 기록한다. 두 관찰은 다른 시각 검사처럼 `{status, observation, evidence}` 형식이며 누락·미달이면 잠글 수 없다.
+`prepare`의 `review.pending.json`을 별도 파일로 복사해 직접 관찰한 내용을 채운다. 검수 `stageChecks`에는 1–7단계를 넣으며 1–5단계는 실행 시점 계약과 같아야 한다. `gridDraft.native/expanded/grid`는 pending의 실제 격자 초안과 일치해야 한다. `gridDraft.sourceComparison`에는 원안에서 달라진 선 폭·형태·생략을, `gridDraft.visual`에는 격자 초안의 실제 외곽선·필수 형태 검수를 각각 기록한다. 두 관찰은 다른 시각 검사처럼 `{status, observation, evidence}` 형식이며 누락·미달이면 잠글 수 없다.
 
 `native/expanded`는 현재 후보 파일의 경로·해시다. `evidence` 항목에는 `id`, 파일 증거, `bindings: {source, native, baseline?}` 해시를 넣는다. 전체 이미지 항목 ID는 `$whole`이다.
 
@@ -166,3 +247,9 @@ node scripts/run-pixel-workflow.cjs verify /absolute/path/new-run
 내부 곡선의 `curve.flow: "smooth"`는 원본에서 둥근 진행이 확인된 경우만 사용한다. 양끝과 중간 경로를 같은 원본 중심선 기준으로 공동 평가하며, 방향 변화가 적다는 이유로 원본 굽힘을 펴지 않는다. 끝의 길이 범위·관찰 지점 사이 상승/하강·극점과 굽힘 폭은 유지한다. 원본의 양끝·극점 관찰이 필요하고, 모서리나 굽힘을 생략하는 옵션이 아니다. 모든 좌표는 원본 관찰용이며 목적지 도트 지정과 저장본 덧칠은 허용하지 않는다.
 
 `smooth` 곡선은 소스 중심선과의 거리도 평가하고, 끝의 길이 방향 범위를 유지하면서 실제 잉크가 걸친 인접 행/열 중 전체 흐름에 맞는 끝점을 함께 선택한다. 격자 경계에 걸친 가장 바깥 픽셀을 무조건 고정해 돌출시키지 않는다. `smooth`가 아닌 모서리 끝점은 원래 끝 범위를 유지한다.
+
+
+보호된 `source-oval` 동공은 가장 가까운 원본 중심 배치를 우선한다. 그 칸이 실제 배치된 눈꺼풀 선과 충돌할 때만, 동공 원본 잉크가 겹치는 같은 홍채 면의 인접 후보를 함께 검토한다. 크기를 늘리거나 선·흰자를 덮지 않고, 이동은 축별 1논리 칸 이내에서 원본 겹침과 중심 오차로 선택한다. `placement: source-supported-beside-stroke`와 실제 이동량을 보고하며, 이 수용력 검사도 시선·눈매의 시각 검수를 대신하지 않는다.
+
+
+관찰된 둥근 홍채를 칸별 면적 투표가 납작하게 만들면 대표 홍채 역할에 `shape: "source-family-oval", protect: true`를 명시한다. 같은 family의 실제 원본 면적·가로세로 비율을 함께 사용해 작은 정수 격자 형태를 고르고, 눈꺼풀과 다른 필수 역할의 마지막 칸을 침범하지 않는다. 원본 홍채가 겹친 칸만 후보로 쓰며, 같은 면 안의 동공은 그 뒤에 배치한다. 기본 면적 투표가 필요한 다른 눈에는 자동 적용하지 않는다. 원본 분류가 조각나거나 배치할 공간이 없으면 중단하고, 원본의 모든 속눈썹·반사 복원으로 보고하지 않는다.

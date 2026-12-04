@@ -21,11 +21,11 @@ function checkArtifact(a) {
   need(hash(fs.readFileSync(a.path)) === a.sha256, 'Changed artifact: '+a.path);
 }
 function sourceGate(contract, PNG) {
-  need(!contract.redesign && !contract.measuredConversion && !contract.mode, 'Retired conversion route; create a fresh seven-stage fixed-grid run');
+  need(!contract.redesign && !contract.measuredConversion && !contract.mode, 'Retired conversion route; create a fresh eight-stage fixed-grid run');
   require('./stage-gates.cjs').assertProductionStages(contract.stageChecks,2,{pixelSourceSha256:contract.source?.sha256,paletteSha256:contract.palette?.sha256,grid:{canvas:[contract.width*contract.scale,contract.height*contract.scale],cell:contract.scale,native:[contract.width,contract.height],origin:[0,0]}});
   need(contract.stageChecks?.stages?.[0]?.execution?.sampling === 'source-region-area', 'Production requires source-region-area');
   require('./eye-plane-policy.cjs').assertEyePolicy(contract.eyePolicy,parsePalette(read(contract.palette.path)));
-  need(contract.eyePolicy.visibility!=='visible'||contract.eyePolicy.placement==='source-partitions','New visible-eye production requires observed source-partitions; color cleanup alone cannot approve eye shape');
+  need(contract.eyePolicy.visibility!=='visible'||['source-partitions','source-construction'].includes(contract.eyePolicy.placement),'New visible-eye production requires observed source-partitions or source-construction; color cleanup alone cannot approve eye shape');
     need(contract.eyePolicy.visibility!=='visible'||contract.eyePolicy.geometryPolicy==='source-stroke-fill','New visible-eye production requires explicit source-stroke-fill geometry; protected eyes are not exempt from stroke checks');
     need(!contract.formPolicy?.features?.some(f=>f.kind==='stroke')||contract.formPolicy.placement==='source-path','New internal stroke production requires source-path placement');
     need(!contract.formPolicy?.features?.some(f=>f.kind==='stroke'&&f.priority==='required'&&!f.curve),'Required internal strokes need observed curve landmarks before production');
@@ -36,8 +36,10 @@ function sourceGate(contract, PNG) {
   const s=contract.sourceAssessment;
   need(s?.status==='READY_FOR_CONVERSION' && s.sourceSha256===contract.source.sha256 &&
     typeof s.observation==='string' && s.observation.trim(), 'Source assessment missing, stale or not ready');
-  need(['illustration','pixel-designed','native-grid'].includes(s.representation),
-    'Source representation required: illustration, pixel-designed, or native-grid');
+  need(s.representation==='illustration',
+    'Single-grid production requires a non-pixel illustration; approximate pixel art must not be rasterized again. Preserve native-grid assets through their original export path.');
+  need(contract.stageChecks.stages[1].output.sha256===contract.source.sha256,
+    'Single-grid capacity and assignment must observe the same illustration; a regenerated source requires fresh capacity evidence');
   const fixed=require('./build-palette-native.cjs').assertFixedGridPlacement(contract,PNG.sync.read(fs.readFileSync(contract.source.path)));
   need(fixed, 'Production requires an explicit locked fixed-asset-grid mapping');
   if(contract.outlinePolicy)need(fixed&&contract.outlineDecision?.width===1&&contract.outlineDecision.mode==='continuous'&&contract.outlineDecision.colorPolicy==='darker-local-material',
@@ -45,6 +47,8 @@ function sourceGate(contract, PNG) {
   need(Array.isArray(contract.features) && contract.features.length, 'Source feature inventory required');
   if(contract.kind==='character') for(const role of ['eyes','nose','mouth','skin','outline'])
     need(contract.features.some(f=>f.id===role && f.sourceObservation && f.criterion), 'Missing character criterion: '+role);
+  const size=PNG.sync.read(fs.readFileSync(contract.source.path));
+  require('./feature-placement.cjs').assertFeaturePlacement(contract,parsePalette(read(contract.palette.path)),[size.width,size.height]);
 }
 function prepare(jobPath, outputDir, PNG) {
   const job=read(jobPath), contract=read(job.contract);
@@ -63,6 +67,10 @@ function prepare(jobPath, outputDir, PNG) {
   const trace=require('./conversion-trace.cjs').createTrace(path.join(outputDir,'diagnostics'),{contract:artifact(job.contract),job:artifact(jobPath),source:contract.source,palette:contract.palette,materialPlan:contract.materialPlan??null,grid:contract.gridPlacement,converters:converters()});
   let built;try{
     built=buildNative(...args,job.sampling??'area-vote',null,null,job.structure??null,contract.eyePolicy,contract.formPolicy??null,contract.outlinePolicy??null,contract.materialPlan??null,trace.record);
+    const planned=read(contract.stageChecks.stages[4].layout.path).layouts;
+    const executed=(built.outlineReport?.surfaceLayout??[]).filter(s=>s.jointLayout).map(s=>s.jointLayout);
+    need(JSON.stringify(executed)===JSON.stringify(planned),'Rendered line-plane allocation differs from the reviewed stage 5 plan');
+    built.featurePlacement=require('./feature-placement.cjs').measureFeaturePlacement(contract,built.image,built.formReport);
     trace.finish('CONVERSION_COMPLETED_REQUIRES_VISUAL_REVIEW');
   }catch(error){trace.finish('CONVERSION_FAILED',error.message);throw error;}
   const {fit}=built, map=contract.sourceToNative;
@@ -78,7 +86,7 @@ function prepare(jobPath, outputDir, PNG) {
   const input=path.join(outputDir,'conversion.json');write(input,job);
   const manifest={version:2,status:'GRID_DRAFT_AWAITING_REVIEW',contract:artifact(contractPath),conversion:artifact(input),
     source:contract.source,palette:contract.palette,baseline,native,expanded,converters:converters(),stats,fit,
-    materialReport:built.materialReport??null,structureReport:built.structureReport??null,sourceRegionReport:built.sourceRegionReport??null,shapeRasterReport:built.shapeRasterReport??null,eyePolicyReport:built.eyePolicyReport,formReport:built.formReport??null,outlineReport:built.outlineReport??null,
+    materialReport:built.materialReport??null,structureReport:built.structureReport??null,sourceRegionReport:built.sourceRegionReport??null,shapeRasterReport:built.shapeRasterReport??null,eyePolicyReport:built.eyePolicyReport,formReport:built.formReport??null,featurePlacement:built.featurePlacement,outlineReport:built.outlineReport??null,
     savedEyeAudit:require('./eye-plane-policy.cjs').auditEyePolicy(PNG,source,saved,palette,contract.eyePolicy,require('./eye-plane-policy.cjs').affineEyeGrid(source,saved,fit),built.materialContext),manualOutputEdits:0};
   write(path.join(outputDir,'run.json'),manifest);
   const pending=()=>({status:'UNVERIFIED',observation:'Direct comparison of saved PNG against source required.',evidence:[],comparison:{sourceRegion:null,difference:'',criterion:'',reason:''}});
@@ -86,8 +94,15 @@ function prepare(jobPath, outputDir, PNG) {
     native,expanded,evidence:[],sourceReview:pending(),eyeReview:{flatColors:pending(),shape:pending(),reflection:pending()},features:[...contract.features.map(f=>f.id),'$whole'].map(id=>({id,clarity:pending(),fidelity:pending()})),
     views:{native:pending(),zoom:pending(),display:pending()},
     gridDraft:{native,expanded,grid:{native:[contract.width,contract.height],cell:contract.scale,canvas:[contract.width*contract.scale,contract.height*contract.scale],origin:[0,0]},sourceComparison:pending(),visual:pending()},
-    findings:(contract.requiredFindings??[]).map(id=>({id,status:'UNVERIFIED',description:'Required finding needs verification.'}))});
+    findings:[...(contract.requiredFindings??[]).map(id=>({id,status:'UNVERIFIED',description:'Required finding needs verification.'})),...shadeToneFindings(manifest)]});
   return manifest;
+}
+// Shade tones the converter drew as ink (outlineReport.sourceShadeTones): each needs a reviewer
+// decision before lock: add the missing shade colour to the palette and run again, or record why the
+// area is a real black mass. The finding ids are fixed by the run, so a review cannot drop them.
+function shadeToneFindings(manifest){
+  return (manifest.outlineReport?.sourceShadeTones?.tones??[]).map(t=>({id:t.id,status:'UNVERIFIED',
+    description:`Broad ink-class area at native ${t.nativeBbox.join(',')} (source ${t.sourceBbox.join(',')}) is ${t.aboveLines} luminance lighter than the source's lines (mean ${t.meanColor}). Compare it with the source: a shade of the neighbouring material whose colour the palette lacks (add the shade colour and run again), or a real black mass (resolve with the observation).`}));
 }
 function lock(runDir, reviewPath, PNG) {
   const manifest=read(path.join(runDir,'run.json'));
@@ -100,6 +115,7 @@ function lock(runDir, reviewPath, PNG) {
   need(contract.source.sha256===manifest.source.sha256&&contract.palette.sha256===manifest.palette.sha256,'Manifest source/palette differs from locked contract');
   need(JSON.stringify(manifest.converters)===JSON.stringify(converters()),'Conversion or gate code changed; run conversion again');
   const review=read(reviewPath);
+  for(const t of shadeToneFindings(manifest))need((review.findings??[]).some(f=>f.id===t.id),'Shade-tone finding '+t.id+' must stay in the review');
   need(review.native?.path===manifest.native.path&&review.native?.sha256===manifest.native.sha256&&
     review.expanded?.path===manifest.expanded.path&&review.expanded?.sha256===manifest.expanded.sha256,'Review must reference this exact generated candidate');
   const draft=review.gridDraft, grid={native:[contract.width,contract.height],cell:contract.scale,canvas:[contract.width*contract.scale,contract.height*contract.scale],origin:[0,0]};
@@ -169,6 +185,9 @@ function finalize(runDir,reviewPath,PNG) {
     run:locked.run,review:locked.review,gate:locked.gate,gridLock:artifact(lockPath),
     draftPreservation:{status:'PASS',changedNativePixels:0,changedDisplayPixels:0,mode:'byte-copy-only',strokeAudit},
     native:artifact(nativePath),expanded:artifact(expandedPath)};
+  const reviewed=read(locked.review.path).stageChecks,previous=reviewed.stages[6];
+  receipt.stageChecks={version:4,stages:[...reviewed.stages.slice(0,7),{...previous,stage:8,name:'saved-verification',input:locked.native,output:receipt.native,evidence:[receipt.native,receipt.expanded],reviewer:'immutable saved-raster verifier',checks:{savedReadback:{status:'PASS',observation:'Read saved PNGs and compared all native and expanded pixel bytes.'},immutableCopy:{status:'PASS',observation:'Export copied the locked files without invoking conversion.'}}}]};
+  require('./stage-gates.cjs').assertSavedStage(receipt.stageChecks,reviewed);
   write(path.join(delivery,'receipt.json'),receipt);
   return{status:receipt.status,exported:true,receipt:path.join(delivery,'receipt.json'),native:nativePath,expanded:expandedPath};
 }
@@ -176,6 +195,7 @@ function verify(runDir,PNG) {
   const receipt=read(path.join(runDir,'delivery','receipt.json'));
   for(const a of [receipt.run,receipt.review,receipt.gate,receipt.gridLock,receipt.native,receipt.expanded])checkArtifact(a);
   const {locked,lockPath,native,expanded,strokeAudit}=readLockedDraft(runDir,PNG);
+  require('./stage-gates.cjs').assertSavedStage(receipt.stageChecks,read(locked.review.path).stageChecks);
   need(path.resolve(receipt.gridLock.path)===path.resolve(lockPath),'Receipt references a different grid lock');
   for(const k of ['run','review','gate','native','expanded'])need(receipt[k].sha256===locked[k].sha256,'Delivery differs from locked '+k);
   need(PNG.sync.read(fs.readFileSync(receipt.native.path)).data.equals(native.data) && PNG.sync.read(fs.readFileSync(receipt.expanded.path)).data.equals(expanded.data),'Delivery raster differs from locked draft');
