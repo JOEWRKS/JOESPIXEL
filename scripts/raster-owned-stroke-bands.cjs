@@ -140,6 +140,7 @@ function fillJunctionCentres(input,w,h,{inkArea,fixed=()=>false,isBackground=()=
  }
  return {cells,centres};
 }
+const SOURCE_CONTOUR_MIN=.6;
 function joint(PNG,source,base,palette,policy,material,features,sharedLabels,trace=null,completeExterior=true,inkSnap=7){
  // inkSnap bits: 1 snaps dots onto source ink, 2 fills junction centres, 4 also snaps the region reference
  // (which decides the silhouette); 0 is none. Retries drop 4 first, then 2, then 1.
@@ -187,6 +188,28 @@ function joint(PNG,source,base,palette,policy,material,features,sharedLabels,tra
   // an explicitly assigned background sample back into foreground material.
   const foreground=owner>=0?material.plan.regions[owner].material!=='background':bgRGB.some((c,i)=>Math.abs(source.data[k+i]-c)>policy.backgroundTolerance);
   fg[p]=Number(source.data[k+3]>=128&&foreground);if(protectedSource(p)||sourceFill(p))continue;for(const role of policy.sourceInkRoles??[])if((!role.sourceRect||(p%sw>=role.sourceRect[0]&&p%sw<role.sourceRect[0]+role.sourceRect[2]&&Math.floor(p/sw)>=role.sourceRect[1]&&Math.floor(p/sw)<role.sourceRect[1]+role.sourceRect[3]))&&(role.paletteColors??[role.color]).some(c=>parseInt(c.slice(1)+'ff',16)===colors[p]))strokePigment[p]=parseInt(role.color.slice(1)+'ff',16);if(strokePigment[p])mask.add(p);}
+ // The joint band draws the exterior contour from the declared source ink. A rendered or painted
+ // source with no drawn contour holds that colour only in its shadows: the band would scatter
+ // shading as line dots and leave the silhouette without a line. Measure how much of the source
+ // silhouette has declared ink within half a cell before any placement.
+ const contourCoverage=(()=>{const out=new Uint8Array(N),q=[];const offer=p=>{if(!fg[p]&&!out[p]){out[p]=1;q.push(p);}};
+  for(let x=0;x<sw;x++){offer(x);offer((sh-1)*sw+x);}for(let y=0;y<sh;y++){offer(y*sw);offer(y*sw+sw-1);}
+  for(let i=0;i<q.length;i++)for(const r of adj(q[i],sw,sh))offer(r);
+  // Raw source colour, not the region-grown labels: growth can carry an ink label into dark shading,
+  // which is the failure this guards. A declared fill drawn in the ink colour also closes the contour.
+  const inkHex=new Set((policy.sourceInkRoles??[]).flatMap(r=>r.paletteColors??[r.color]).concat(policy.sourceStrokeColors).map(c=>parseInt(c.slice(1)+'ff',16)));
+  const isInk=p=>{const k=p*4;return inkHex.has(nearest(source.data[k],source.data[k+1],source.data[k+2]));};
+  const S=new Uint32Array((sw+1)*(sh+1));for(let y=0;y<sh;y++)for(let x=0,row=0;x<sw;x++){row+=fg[y*sw+x]&&isInk(y*sw+x)?1:0;S[(y+1)*(sw+1)+x+1]=S[y*(sw+1)+x+1]+row;}
+  const R=Math.max(1,Math.ceil(step/2));let rim=0,covered=0;
+  for(let p=0;p<N;p++){if(!fg[p])continue;const x=p%sw,y=Math.floor(p/sw);if(!adj(p,sw,sh).some(r=>out[r]))continue;rim++;
+   const x0=Math.max(0,x-R),y0=Math.max(0,y-R),x1=Math.min(sw,x+R+1),y1=Math.min(sh,y+R+1);
+   if(S[y1*(sw+1)+x1]-S[y0*(sw+1)+x1]-S[y1*(sw+1)+x0]+S[y0*(sw+1)+x0])covered++;}
+  return {rimPixels:rim,coveredPixels:covered,ratio:rim?covered/rim:1};})();
+ // Drawn sources measured 0.77-1.00 (lowest: a hair contour in a coloured line); rendered, photographic
+ // and painted sources 0.01-0.23, a fur edge with a partial dark rim 0.55. Below the line the source is
+ // not a stage-2 design source for this route: redraw it with a contour, do not convert its shading.
+ // A silhouette shorter than the perimeter of a 2x2-cell block is too small to call a contour missing.
+ if(contourCoverage.rimPixels>=8*step&&contourCoverage.ratio<SOURCE_CONTOUR_MIN)throw Error('Source has no drawn contour in the declared stroke ink: '+(contourCoverage.ratio*100).toFixed(1)+'% of the exterior silhouette ('+contourCoverage.coveredPixels+'/'+contourCoverage.rimPixels+' source pixels) has that ink within half a cell; minimum '+SOURCE_CONTOUR_MIN*100+'%. Stage 2 must supply a design source whose contour is drawn, or the observation must declare the ink that actually draws it.');
  if(trace){const im=new PNG({width:sw,height:sh});for(let p=0;p<N;p++)im.data.writeUInt32BE(mask.has(p)?0x00ff00ff:fg[p]?0x4466aaff:0xffffffff,p*4);emit('source-ownership',im,{legend:'green=ink blue=foreground white=background'});}
  // Recover source-label connectivity before medial tracing. Only a short
  // subcell interval with observed raw ink/antialias support may join two
@@ -504,7 +527,7 @@ function joint(PNG,source,base,palette,policy,material,features,sharedLabels,tra
  // must not erase their already allocated material side.
  const solidLocked=new Set([...locked,...surfaceLayout.fills.keys()].filter(p=>base.data.readUInt32BE(p*4)!==bg));
  const occupied=new Uint8Array(n),outside=new Uint8Array(n),oq=[],filledMaterialCells=[...(material?.fillCells?.keys()??[]),...surfaceLayout.fills.keys()];
- for(let p=0;p<n;p++){const x=p%w,y=Math.floor(p/w);let solid=0,bgs=0,broad=0,narrowArea=0,sourceClosedBackground=0;for(let yy=y*step;yy<(y+1)*step;yy++)for(let xx=x*step;xx<(x+1)*step;xx++){const r=yy*sw+xx;if(fg[r]&&!sourceBand.has(r))solid++;if(mask.has(r)&&!sourceBand.has(r))broad++;if(sourceBand.has(r))narrowArea++;if(!fg[r]){bgs++;if(!sourceExterior[r])sourceClosedBackground++;}}if(broad>step*step*.5||(broad>0&&narrowArea===0))filledMaterialCells.push(p);occupied[p]=Number((solid>=step*step*.5&&!curveSweep.has(p))||solidLocked.has(p));if(!cells.has(p)&&!occupied[p]&&bgs>=step*step*.75&&(!curveSweep.has(p)||sourceClosedBackground>=step*step*.75)){outside[p]=1;oq.push(p);}}
+ for(let p=0;p<n;p++){const x=p%w,y=Math.floor(p/w);let solid=0,bgs=0,broad=0,narrowArea=0,sourceClosedBackground=0,declared=0;for(let yy=y*step;yy<(y+1)*step;yy++)for(let xx=x*step;xx<(x+1)*step;xx++){const r=yy*sw+xx;if(fg[r]&&!sourceBand.has(r))solid++;if(mask.has(r)&&!sourceBand.has(r))broad++;if(sourceBand.has(r))narrowArea++;if(sourceFill(r))declared++;if(!fg[r]){bgs++;if(!sourceExterior[r])sourceClosedBackground++;}}if(broad>step*step*.5||(broad>0&&narrowArea===0)||declared>0&&narrowArea===0&&ink.has(base.data.readUInt32BE(p*4)))filledMaterialCells.push(p);occupied[p]=Number((solid>=step*step*.5&&!curveSweep.has(p))||solidLocked.has(p));if(!cells.has(p)&&!occupied[p]&&bgs>=step*step*.75&&(!curveSweep.has(p)||sourceClosedBackground>=step*step*.75)){outside[p]=1;oq.push(p);}}
  for(let i=0;i<oq.length;i++)for(const r of adj(oq[i],w,h))if(!outside[r]&&!cells.has(r)&&!occupied[r]){outside[r]=1;oq.push(r);}
  if(trace){const im=new PNG({width:w,height:h});for(let p=0;p<n;p++)im.data.writeUInt32BE(cells.has(p)?0x00ff00ff:outside[p]?0xffffffff:occupied[p]?0x4466aaff:0x222222ff,p*4);emit('region-sides',im,{legend:'green=path white=outside blue=material dark=unfilled band'});}
  // A closed outer stroke owns its exterior too. Antialias colors that had
@@ -517,11 +540,21 @@ function joint(PNG,source,base,palette,policy,material,features,sharedLabels,tra
  const solidExteriorCells=[];for(let p=0;p<n;p++)if(solidExteriorValues.has(base.data.readUInt32BE(p*4)))solidExteriorCells.push(p);
  const lineExterior=exteriorOfStroke(w,h,new Set([...cells,...solidLocked,...filledMaterialCells,...solidExteriorCells]),p=>base.data.readUInt32BE(p*4)===bg),bandHalo=new Set(band);
  for(const p of band)for(const q of adj(p,w,h,true))bandHalo.add(q);
- const exteriorFringe=[];for(const p of lineExterior)if(bandHalo.has(p)&&!locked.has(p)){outside[p]=1;if(base.data.readUInt32BE(p*4)!==bg){band.add(p);exteriorFringe.push(p);}}
+ // The planned rim is a one-dot raster of a source line that may be only partly
+ // detected (a coloured or broken line). One missing rim cell would let the
+ // cell flood above reach the whole figure, and every cell beside an interior
+ // line would be repainted as background. A fringe cell must also hold source
+ // background that is connected to the canvas edge at source resolution, where
+ // the drawn silhouette is closed.
+ const exteriorPixel=new Uint8Array(N);{const q=[];const offer=p=>{if(!fg[p]&&!exteriorPixel[p]){exteriorPixel[p]=1;q.push(p);}};
+  for(let x=0;x<sw;x++){offer(x);offer((sh-1)*sw+x);}for(let y=0;y<sh;y++){offer(y*sw);offer(y*sw+sw-1);}
+  for(let i=0;i<q.length;i++)for(const r of adj(q[i],sw,sh))offer(r);}
+ const touchesSourceExterior=p=>{const x=p%w,y=Math.floor(p/w);for(let yy=y*step;yy<(y+1)*step;yy++)for(let xx=x*step;xx<(x+1)*step;xx++)if(exteriorPixel[yy*sw+xx])return true;return false;};
+ const exteriorFringe=[],enclosedFringe=[];for(const p of lineExterior)if(bandHalo.has(p)&&!locked.has(p)){if(base.data.readUInt32BE(p*4)!==bg&&!touchesSourceExterior(p)){enclosedFringe.push(p);continue;}outside[p]=1;if(base.data.readUInt32BE(p*4)!==bg){band.add(p);exteriorFringe.push(p);}}
  for(const p of exteriorPlan.domain)outside[p]=Number(!exteriorPlan.occupied[p]);
  for(const p of exteriorPlan.boundary)if(!exteriorPlan.rim.has(p)&&lineExterior.has(p))outside[p]=1;
  if(regionReference)for(const p of band)outside[p]=Number(regionReference.image.data.readUInt32BE(p*4)===bg);
- if(trace){const im=new PNG({width:w,height:h});for(let p=0;p<n;p++)im.data.writeUInt32BE(cells.has(p)?0x00ff00ff:outside[p]?0xffffffff:occupied[p]?0x4466aaff:0x222222ff,p*4);emit('exterior-ownership',im,{exteriorFringe,filledMaterialCells,solidExteriorColors});}
+ if(trace){const im=new PNG({width:w,height:h});for(let p=0;p<n;p++)im.data.writeUInt32BE(cells.has(p)?0x00ff00ff:outside[p]?0xffffffff:occupied[p]?0x4466aaff:0x222222ff,p*4);emit('exterior-ownership',im,{exteriorFringe,enclosedFringe,filledMaterialCells,solidExteriorColors});}
  // A displaced curve's interior can only receive foreground material from
  // that same reconstructed region. Raw fringe pixels quantized to background
  // must not win the interior fill vote and make a new pinhole.
@@ -576,8 +609,22 @@ function joint(PNG,source,base,palette,policy,material,features,sharedLabels,tra
    if(inkArea>=step*step*.75&&adj(p,w,h).some(q=>filledSet.has(q))&&ink.has(base.data.readUInt32BE(p*4))){out.data.writeUInt32BE(base.data.readUInt32BE(p*4),p*4);filledMaterialCells.push(p);filledSet.add(p);restored.push(p);continue;}
    unresolved.push(p);continue;}
   out.data.writeUInt32BE(winner,p*4);restored.push(p);
+  // A vacated band cell whose fill vote is ink was won by an ink-coloured fill owner (a declared
+  // `geometry: fill` area or a broad ink mass): it is that mass, not residual line ink.
+  if(ink.has(winner))filledMaterialCells.push(p);
  }
- emit('fill-placement',out,{restored,unresolved});
+ // A source stroke band cell left as material against canvas-connected
+ // background is a gap in the drawn rim (a faint hair tip, a soft sleeve edge
+ // whose line was only partly detected). It joins the path when that makes no
+ // 2x2 stroke block. Beside a rim that would then double, it is the band's
+ // exterior side and takes the background. A trimmed cell exposes the cell
+ // behind it, so the pass repeats until no band cell touches the exterior.
+ const rimGaps=[],rimTrims=[];for(let pass=0,changed=1;changed&&pass<16;pass++){changed=0;const outerBg=new Uint8Array(n),oq=[];const offer=p=>{if(!outerBg[p]&&!cells.has(p)&&out.data.readUInt32BE(p*4)===bg){outerBg[p]=1;oq.push(p);}};
+  for(let x=0;x<w;x++){offer(x);offer((h-1)*w+x);}for(let y=0;y<h;y++){offer(y*w);offer(y*w+w-1);}
+  for(let i=0;i<oq.length;i++)for(const r of adj(oq[i],w,h))offer(r);
+  const block=p=>[p,p-1,p-w,p-w-1].some(q=>q>=0&&q%w+1<w&&q+w+1<n&&[q,q+1,q+w,q+w+1].every(v=>v===p||cells.has(v)));
+  for(const p of band)if(!cells.has(p)&&!writeLocked.has(p)&&out.data.readUInt32BE(p*4)!==bg&&adj(p,w,h).some(q=>outerBg[q])){changed=1;if(!block(p)){cells.add(p);rimGaps.push(p);}else{out.data.writeUInt32BE(bg,p*4);outside[p]=1;rimTrims.push(p);}}}
+ emit('fill-placement',out,{restored,unresolved,rimGaps,rimTrims});
  const expected=[];for(const p of cells){if(material?.fixedCells?.has(p))continue;const x=p%w,y=Math.floor(p/w),cx=(x+.5)*step,cy=(y+.5)*step;let best=Infinity,color;for(let yy=Math.max(0,Math.floor(cy-step*2));yy<Math.min(sh,cy+step*2);yy++)for(let xx=Math.max(0,Math.floor(cx-step*2));xx<Math.min(sw,cx+step*2);xx++){const r=yy*sw+xx;if(!sourceBand.has(r)&&!solidMass[r])continue;const dist=(xx-cx)**2+(yy-cy)**2;if(dist<best){best=dist;color=strokePigment[r];}}if(surfaceLayout.lines.has(p))color=parseInt(surfaceLayout.lines.get(p).slice(1)+'ff',16);if(exteriorPlan.rim.has(p))color=exteriorPlan.rim.get(p);if(color===undefined){unresolved.push(p);continue;}out.data.writeUInt32BE(color,p*4);expected.push([p,color]);}
  emit('rendered',out,{curveFlow:curveFlow?.report??null});
  if(curveFlow){
@@ -657,7 +704,13 @@ function auditRenderedStrokeBands(image,report){
   const actualStroke=new Set([...paths].filter(p=>ink.has(value(p))));for(const p of [...protectedCells,...fill])actualStroke.add(p);
   const solidColors=new Set((report.solidExteriorColors??[]).map(c=>parseInt(c.slice(1)+'ff',16)));for(let p=0;p<w*h;p++)if(solidColors.has(value(p)))actualStroke.add(p);
   const background=parseInt(report.background.slice(1)+'ff',16),declaredBand=new Set(report.sourceBand);
-  const reached=[...exteriorOfStroke(w,h,actualStroke,p=>value(p)===background)].filter(p=>value(p)!==background);
+  // Exterior is the background-coloured space connected to the canvas edge. A
+  // material cell is exposed when it touches that space with no stroke between.
+  // Flooding through unoutlined material instead marked every band cell beside
+  // an interior line as exposed, which only repainting the figure as
+  // background could satisfy.
+  const outerBackground=exteriorOfStroke(w,h,new Set([...actualStroke,...[...Array(w*h).keys()].filter(p=>value(p)!==background)]),p=>value(p)===background);
+  const reached=[...Array(w*h).keys()].filter(p=>!actualStroke.has(p)&&value(p)!==background&&[p%w?p-1:-1,p%w+1<w?p+1:-1,p>=w?p-w:-1,p+w<w*h?p+w:-1].some(q=>q>=0&&outerBackground.has(q)));
   // Closure is mandatory for the source stroke bands, not for unrelated
   // unoutlined material. Keep that unassessed extent visible in the report.
   exposedMaterial=reached.filter(p=>declaredBand.has(p));outsideDeclaredBand=reached.length-exposedMaterial.length;

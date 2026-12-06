@@ -107,6 +107,28 @@ test('invalid composed curve is rejected in favor of an independently audited so
   const broken=clone(result.image),p=result.report.pathCells[0];broken.data.writeUInt32BE(white,p*4);assert.equal(audit(broken,result.report).status,'FAIL');
  }finally{flow.layoutCurveFlow=original;}
 });
+test('a gap in the source contour does not let the exterior fringe repaint enclosed material as background',()=>{
+ // Exterior ownership is decided by the source's real background, not by the
+ // stroke path alone: a contour opening onto material must not open the figure.
+ const b=require('./build-palette-native.cjs'),joint=require('./raster-owned-stroke-bands.cjs').joint;
+ const source=new PNG({width:64,height:64}),labels=new PNG({width:64,height:64});
+ for(let y=0;y<64;y++)for(let x=0;x<64;x++){let c=x>=12&&x<52&&y>=12&&y<52?(x<16||x>=48||y<16||y>=48?ink:skin):white;if(y>=12&&y<16&&x>=28&&x<36)c=skin;source.data.writeUInt32BE(c,(y*64+x)*4);labels.data.writeUInt32BE(c,(y*64+x)*4);}
+ const palette=parsePalette({colors:['#FFFFFF','#432443','#FFCC99']}),base=b.buildNative(PNG,source,palette,16,16,'#FFFFFF','area-vote').image;
+ const policy={layout:'joint-source-band',width:1,background:'#FFFFFF',backgroundTolerance:10,sourceStrokeColors:['#432443'],sourceInkRoles:[{name:'contour',color:'#432443',kind:'stroke',observation:'Observed contour with a source gap'}]};
+ const result=joint(PNG,source,base,palette,policy,null,{mask:new Uint8Array(4096),cells:new Set()},labels);
+ let lost=0;for(let y=4;y<12;y++)for(let x=4;x<12;x++){const p=y*16+x;if(base.data.readUInt32BE(p*4)===skin&&result.image.data.readUInt32BE(p*4)===white)lost++;}
+ assert.equal(lost,0,'enclosed material was repainted as background');
+ requireAudit(audit(result.image,result.report));
+});
+test('a source whose silhouette is not drawn in the declared ink is refused before its shading becomes line dots',()=>{
+ // A rendered figure: flat material with a dark shadow in the ink colour, but no contour line.
+ const b=require('./build-palette-native.cjs'),joint=require('./raster-owned-stroke-bands.cjs').joint;
+ const source=new PNG({width:64,height:64});
+ for(let y=0;y<64;y++)for(let x=0;x<64;x++){const inside=x>=12&&x<52&&y>=12&&y<52,shade=inside&&x>=30&&x<46&&y>=34&&y<48;source.data.writeUInt32BE(shade?ink:inside?skin:white,(y*64+x)*4);}
+ const palette=parsePalette({colors:['#FFFFFF','#432443','#FFCC99']}),base=b.buildNative(PNG,source,palette,16,16,'#FFFFFF','area-vote').image;
+ const policy={layout:'joint-source-band',width:1,background:'#FFFFFF',backgroundTolerance:10,sourceStrokeColors:['#432443'],sourceInkRoles:[{name:'declared contour',color:'#432443',kind:'stroke',observation:'Declared, but the source draws no contour'}]};
+ assert.throws(()=>joint(PNG,source,base,palette,policy,null,{mask:new Uint8Array(4096),cells:new Set()},source),/no drawn contour/);
+});
 test('confirmed stroke ownership releases a wrong material label inside its cross-section',()=>{
  const W=48,H=48,step=4,source=new PNG({width:W,height:H}),labels=new PNG({width:W,height:H});
  const grey=0x736b78ff,owners=new Int16Array(W*H).fill(-1);

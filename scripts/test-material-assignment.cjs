@@ -151,6 +151,20 @@ test('three tones of a declared majority fill do not lose their cell to minority
  assert(p.regions[0].colors.includes('#'+out.image.data.subarray((3*8+3)*4,(3*8+3)*4+3).toString('hex').toUpperCase()));
  assert.equal(out.outlineReport.savedWidth.status,'PASS');assert.equal(b.inspect(out.image,pal).offPalettePixels,0);
 });
+test('a declared ink fill edge that covers half a cell is that fill, not residual line ink',()=>{
+ // Edge cells of a declared fill hold at most half fill pixels, so they are not majority fill
+ // cells, yet the fill vote or area vote correctly paints them ink (rubber-hose eye notches).
+ const W=64,im=new PNG({width:W,height:W}),pal=b.parsePalette({colors:['#FFFFFF','#432443','#FFCC99']});
+ for(let y=0;y<W;y++)for(let x=0;x<W;x++){const body=x>=8&&x<56&&y>=8&&y<56,rim=body&&(x<12||x>=52||y<12||y>=52),mass=x>=18&&x<30&&y>=18&&y<42;im.data.writeUInt32BE(rim||mass?0x432443ff:body?0xffcc99ff:0xffffffff,(y*W+x)*4);}
+ const eyePolicy={version:1,visibility:'not-visible',observation,eyes:[]};
+ const outlinePolicy={version:1,layout:'joint-source-band',width:1,background:'#FFFFFF',backgroundTolerance:10,sourceStrokeColors:['#432443'],sourceInkRoles:[{name:'ink',kind:'mixed',color:'#432443',observation}]},pol={eyePolicy,formPolicy:null,outlinePolicy};
+ const regions=[{id:'mass',material:'cloth',geometry:'fill',polygon:[[18,18],[30,18],[30,42],[18,42]],colors:['#432443'],baseColor:'#432443',boundaryRoles:[],observation}];
+ const p={version:1,sourcePixelsSha256:hash(im.data),paletteColors:pal.map(c=>c.hex),grid:{native:[16,16],cell:4,canvas:[64,64],origin:[0,0]},boundaryPolicySha256:m.policyHash(pol),observation,unassigned:'preserve-existing-source-regions',regions,protectedFeatures:[],inventory:[{id:'cloth',decision:'assigned',regionIds:['mass'],observation}]};
+ const out=b.buildNative(PNG,im,pal,16,16,'#FFFFFF','source-region-area',null,null,null,eyePolicy,null,outlinePolicy,asset('half-cell-fill-edge.json',JSON.stringify(p)));
+ const r=require('./raster-owned-stroke-bands.cjs'),a=r.auditRenderedStrokeBands(out.image,out.outlineReport);
+ assert.equal(a.residualBandInk,0);assert.equal(a.status,'PASS');
+ assert.equal(out.image.data.readUInt32BE((6*16+4)*4),0x432443ff,'half-covered fill edge stays ink');
+});
 test('source material witnesses reject missing coverage and disconnected planes',()=>{
  const p=structuredClone(plan);p.protectedFeatures=[];p.roleWitnesses=[{material:'skin',points:[[8,8],[16,16]],connected:true,observation:'Two observed points on one source skin plane.'}];
  assert.doesNotThrow(()=>m.compile(PNG,source,palette,6,6,p,policies));
