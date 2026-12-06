@@ -65,6 +65,17 @@ function assertEyePolicy(policy,palette){
    if(!e.sourcePolygon||names.size!==e.roles.length||e.roles.some(r=>!r.family||r.family==='source-context'))throw Error('Source eye placement requires ownership, unique roles and role families');
    if(!Array.isArray(e.baseRoles)||!e.baseRoles.length||e.baseRoles.some(r=>!names.has(r))||!e.partitions?.length)throw Error('Observed base roles and source partitions required');
    for(const p of e.partitions)if(!p.name||!p.observation?.trim()||!validPolygon(p.sourcePolygon)||!p.roles?.length||p.roles.some(r=>!names.has(r)))throw Error('Invalid observed eye partition');
+   // An iris partition that also lists a lid role of a colour no iris role in
+   // it shares gives the lid every dark pupil and iris-rim pixel (they are
+   // nearer the lid ink than the mid iris colour). A small eye then becomes a
+   // lid band with one or two iris cells (ranger, firefighter). Coincident
+   // pigment (lid colour = an iris role colour) is decided by the partition.
+   for(const p of e.partitions){const rs=p.roles.map(n=>e.roles.find(r=>r.name===n)),iris=rs.filter(r=>r.family==='iris'),lids=rs.filter(r=>r.family==='lid');
+    const {toLab}=require('./build-palette-native.cjs'),L=c=>toLab([1,3,5].map(i=>parseInt(c.slice(i,i+2),16)))[0],top=Math.max(...iris.map(r=>L(r.color)));
+    // A darker iris-family role (pupil, iris-dark) nearer the lid than the
+    // light iris colour still receives the dark iris pixels.
+    const stray=lids.filter(l=>!iris.some(r=>r.color===l.color||Math.abs(L(r.color)-L(l.color))<Math.abs(L(r.color)-top)));
+    if(iris.length&&stray.length)throw Error('Eye iris partition lets the lid take dark iris pixels: '+e.name+'/'+p.name+' lists '+stray.map(r=>r.name).join(',')+' beside iris roles of other colours. Keep the lid band out of iris partitions (lid belongs to baseRoles) and declare the pupil and dark iris rim as iris-family roles in centre and ring partitions.');}
    const used=new Set([...e.baseRoles,...e.partitions.flatMap(p=>p.roles)]);if(used.size!==names.size)throw Error('Unused eye role in source partition plan');
   }
  }

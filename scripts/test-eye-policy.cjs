@@ -260,4 +260,18 @@ test('a rounded iris keeps its area below the lid without consuming sclera or gr
  assert(old.report.eyes[0].roles.filter(r=>r.family==='iris').reduce((n,r)=>n+r.nativeCells,0)<4,'reproduces iris loss from independent cell majority');
  assert.equal(auditEyePolicy(PNG,s,a.image,pal,p,g).status,'PASS');assert.equal(a.image.data.readUInt32BE(0),0xffffffff);
 });
+test('an iris partition that lets the lid take dark iris pixels is refused unless a dark iris role receives them',()=>{
+ // Ranger/firefighter: a thick near-black lid over an olive iris with a near-black pupil and rim.
+ // An iris partition listing the lid but no dark iris role gave the pupil and rim to the lid, so a
+ // small eye became a lid band. Coincident pigment (l01: iris = lid colour) and a declared pupil pass.
+ const pal=parsePalette({colors:['#FFFFFF','#1E1C16','#886C3A','#F0E8D8','#D19160']}),box=[[8,8],[40,8],[40,30],[8,30]];
+ const role=(name,family,color)=>({name,family,geometry:'fill',color,colors:[color],samples:[[parseInt(color.slice(1,3),16),parseInt(color.slice(3,5),16),parseInt(color.slice(5,7),16)]]});
+ const eye=(irisRoles,extra=[])=>({version:1,visibility:'visible',placement:'source-partitions',geometryPolicy:'source-stroke-fill',observation:'Small olive eye under a thick lid.',eyes:[{name:'eye',rect:[6,6,36,26],sourcePolygon:box,reflection:'off',baseRoles:['lid','skin'],
+  partitions:[{name:'white',roles:['white','lid'],observation:'White beside the iris.',sourcePolygon:[[8,8],[18,8],[18,30],[8,30]]},{name:'iris',roles:irisRoles,observation:'Iris below the lid band.',sourcePolygon:[[18,8],[40,8],[40,30],[18,30]]}],
+  roles:[role('lid','lid','#1E1C16'),role('white','white','#F0E8D8'),role('iris','iris','#886C3A'),role('skin','skin','#D19160'),...extra]}]});
+ assert.throws(()=>assertEyePolicy(eye(['iris','lid']),pal),/iris partition lets the lid take dark iris pixels/);
+ assert.doesNotThrow(()=>assertEyePolicy(eye(['iris','pupil','lid'],[role('pupil','iris','#1E1C16')]),pal));
+ assert.doesNotThrow(()=>assertEyePolicy(eye(['iris','pupil'],[role('pupil','iris','#1E1C16')]),pal));
+ const same=eye(['iris','lid']);same.eyes[0].roles[2]=role('iris','iris','#1E1C16');assert.doesNotThrow(()=>assertEyePolicy(same,pal));
+});
 console.log(n+' eye policy checks passed');
