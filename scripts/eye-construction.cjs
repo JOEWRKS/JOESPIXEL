@@ -64,10 +64,18 @@ function constructEye({eye,roles,labels,source,grid,width,height,contextColorAt}
  // iris width; each side gets the rounded measured sclera width (from the
  // iris edge to the white's outer extent). Rounding the opening span on its
  // own dropped a 6 px white column and let the column count follow the phase.
- let box=null,openCols;
+ let box=null,openCols,needsTwo=false;
  if(iris.length){
   const ixs=iris.map(xs),ix0=loc.u(pct(ixs,.02)),ix1=loc.u(pct(ixs,.98)+1),iy0=loc.v(pct(iris.map(ys),.02)),iy1=loc.v(pct(iris.map(ys),.98)+1);
-  const pc=place(ix0,ix1),c0=pc.start,c1=pc.start+pc.n-1;
+  // A required iris tone (half a cell or more) and an observed pupil (a
+  // quarter cell or more) cannot share one cell. When the rounded iris width
+  // gives a single column but the measured width reaches past one cell, the
+  // box takes the ceiling so both keep a cell (ranger: an 11 px iris rounded to one column
+  // and the pupil covered it, which blocked the whole conversion).
+  const observed=(list,min)=>list.some(r=>roles[r].required!==false&&(groups.get(r)??[]).filter(q=>irisSet.has(q)).length>=min);
+  needsTwo=observed(toneRoles,cellArea/2)&&observed(pupilRoles,cellArea/4);
+  let pc=place(ix0,ix1);if(needsTwo&&pc.n===1&&ix1-ix0>1){pc={start:Math.round((ix0+ix1)/2-1),n:2};decisions.push('iris box widened to two columns for iris and pupil');}
+  const c0=pc.start,c1=pc.start+pc.n-1;
   const leftWhite=white.filter(q=>xs(q)<pct(ixs,.02)).map(xs),rightWhite=white.filter(q=>xs(q)>pct(ixs,.98)).map(xs);
   const wl=leftWhite.length>=cellArea/4?ix0-loc.u(pct(leftWhite,.02)):0,wr=rightWhite.length>=cellArea/4?loc.u(pct(rightWhite,.98)+1)-ix1:0;
   const nl=Math.round(wl),nr=Math.round(wr);
@@ -96,6 +104,11 @@ function constructEye({eye,roles,labels,source,grid,width,height,contextColorAt}
  for(const [c,b] of openBands){let rows=[];
   if(lidLastRow(c)!==null){const n=Math.round(b.bottom-Math.max(b.top,lidBottom(c)));for(let i=1;i<=n;i++)rows.push(lidLastRow(c)+i);}
   else{const p=place(b.top,b.bottom);for(let r=p.start;r<p.start+p.n;r++)rows.push(r);}
+  // A sclera column the measured white width asked for keeps one row below
+  // its lid even when a drooping lid end leaves under half a cell of median
+  // height (ranger: a 57 px corner wedge under the lid end rounded to zero
+  // rows and the lost white then blocked the whole conversion).
+  if(!rows.length&&box&&(c<box.c0||c>box.c1)&&whiteRoles.length&&lidLastRow(c)!==null){rows.push(lidLastRow(c)+1);decisions.push('sclera column '+c+' kept one row under its lid');}
   if(rows.length)open.set(c,rows);}
  measured.opening={columns:[...openBands].map(([c,b])=>({column:c,top:+b.top.toFixed(2),bottom:+b.bottom.toFixed(2)}))};
  // 7. Sclera: open cells outside the iris box.
@@ -113,7 +126,7 @@ function constructEye({eye,roles,labels,source,grid,width,height,contextColorAt}
   // 5. Pupil inside the box.
   let pupilCells=[];
   if(pupil.length){const pc=place(loc.u(pct(pupil.map(xs),.02)),loc.u(pct(pupil.map(xs),.98)+1)),pr=place(loc.v(pct(pupil.map(ys),.02)),loc.v(pct(pupil.map(ys),.98)+1));
-   const w=box.c1-box.c0+1,h=box.rows.length;let n=Math.min(pc.n,w);if(w>=3&&n>=w)n=w-2;const nr=Math.min(pr.n,h);
+   const w=box.c1-box.c0+1,h=box.rows.length;let n=Math.min(pc.n,w);if(w>=3&&n>=w)n=w-2;if(needsTwo&&w===2&&h===1)n=1;const nr=Math.min(pr.n,h);
    const cu=box.mapU((loc.u(pct(pupil.map(xs),.02))+loc.u(pct(pupil.map(xs),.98)+1))/2),cv=box.mapV((loc.v(pct(pupil.map(ys),.02))+loc.v(pct(pupil.map(ys),.98)+1))/2);
    const c0=Math.min(Math.max(Math.round(cu-n/2),box.c0),box.c1-n+1),r0=Math.min(Math.max(Math.round(cv-nr/2),box.rows[0]),box.rows.at(-1)-nr+1);
    const prow=Array.from({length:nr},(_,i)=>r0+i);
@@ -124,7 +137,11 @@ function constructEye({eye,roles,labels,source,grid,width,height,contextColorAt}
    const lset=new Set(light),seen=new Set();let best=[];for(const s of light){if(seen.has(s))continue;const part=[s];seen.add(s);for(let i=0;i<part.length;i++){const p=part[i];for(const n of [p-1,p+1,p-W,p+W])if(lset.has(n)&&!seen.has(n)){seen.add(n);part.push(n);}}if(part.length>best.length)best=part;}
    if(best.length>=3){const cu=box.mapU(best.reduce((s,q)=>s+loc.u(xs(q)+.5),0)/best.length),cv=box.mapV(best.reduce((s,q)=>s+loc.v(ys(q)+.5),0)/best.length);
     const pupilAt=new Set(pupilCells.map(([c,r])=>c+','+r)),pcx=pupilCells.length?pupilCells.reduce((s,[c])=>s+c+.5,0)/pupilCells.length:cu;
-    let pick=null,bd=Infinity;for(const r of box.rows)for(let c=box.c0;c<=box.c1;c++){if(pupilAt.has(c+','+r))continue;const d=(c+.5-cu)**2+(r+.5-cv)**2,tie=Math.sign(c+.5-pcx)===Math.sign(cu-pcx)?0:1e-6;if(d+tie<bd){bd=d+tie;pick=[c,r];}}
+    // The reflection sits on the iris; it never takes the last cell of an iris
+    // tone (ranger: a 2x1 box with the pupil on one cell lost its iris to the
+    // reflection, and the lost plane then blocked the whole conversion).
+    const toneLeft=new Map();for(const r of box.rows)for(let c=box.c0;c<=box.c1;c++){const v=cells.get(r*width+c);if(toneRoles.includes(v))toneLeft.set(v,(toneLeft.get(v)||0)+1);}
+    let pick=null,bd=Infinity;for(const r of box.rows)for(let c=box.c0;c<=box.c1;c++){if(pupilAt.has(c+','+r))continue;const v=cells.get(r*width+c);if(toneRoles.includes(v)&&toneLeft.get(v)<2)continue;const d=(c+.5-cu)**2+(r+.5-cv)**2,tie=Math.sign(c+.5-pcx)===Math.sign(cu-pcx)?0:1e-6;if(d+tie<bd){bd=d+tie;pick=[c,r];}}
     if(pick){set(pick[0],pick[1],lightRoles[0]);measured.reflection={sourceCentroid:[+cu.toFixed(2),+cv.toFixed(2)],cell:pick};}else decisions.push('reflection omitted: no iris cell beside the pupil');
    }else decisions.push('reflection omitted: under three source pixels');
   }

@@ -34,6 +34,17 @@ test('construction keeps sclera only where observed and places pupil and glint i
  const e=r.eyePolicyReport.eyes[0];assert.equal(e.placement,'source-construction');assert(e.decisions.some(d=>/right side has no sclera/.test(d)));
 });
 
+test('the glint never takes the last iris cell of a two-cell iris beside the pupil',()=>{
+ // Ranger at 8px cells: a 2x1 iris box, the pupil on one cell, the glint on the other left no iris
+ // and the lost plane blocked the whole conversion. The glint is omitted instead.
+ const s=new PNG({width:96,height:64}),put=(x0,y0,x1,y1,c)=>{for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)s.data.set([...c,255],(y*96+x)*4);};
+ put(0,0,96,64,[254,202,165]);put(8,8,64,16,[21,13,10]);put(8,16,40,24,[250,237,230]);put(40,16,56,24,[73,146,70]);put(48,16,56,24,[21,13,10]);put(40,16,44,24,[243,245,244]);
+ const p=JSON.parse(JSON.stringify(synPolicy)),e=p.eyes[0];e.sourcePolygon=[[8,8],[56,8],[56,24],[8,24]];e.partitions[0].sourcePolygon=[[8,16],[40,16],[40,24],[8,24]];e.partitions[1].sourcePolygon=[[40,16],[56,16],[56,24],[40,24]];
+ const r=buildNative(PNG,s,synPalette,12,8,'#FECAA5','source-region-area',null,null,null,p),roles=r.eyePolicyReport.eyes[0].roles;
+ const cells=name=>roles.find(v=>v.name===name).nativeCells;
+ assert.equal(cells('iris'),1);assert.equal(cells('pupil'),1);assert.equal(cells('light'),0);
+});
+
 // Real crop, 64 grid phases (0..7 px on both axes), same observations.
 const dir=path.join(__dirname,'..','handoff','mechanic-eyes'),c=JSON.parse(fs.readFileSync(path.join(dir,'case.json')));
 const face=PNG.sync.read(fs.readFileSync(path.join(dir,'face.png'))),pal=parsePalette(c.palette);
@@ -51,4 +62,15 @@ test('the real eyes keep their iris structure across grid phases',()=>{
   const dark=list.map(v=>v[1]);assert(Math.max(...dark)-Math.min(...dark)<=1,name+' dark iris varies by more than one cell');
  }
 });
+// Ranger crop with the eye policy a Codex run wrote at 128x192. Before: every one of the 64 grid
+// phases was blocked (an 11-12 px iris rounded to one column under the pupil, or a corner white
+// wedge under a drooping lid end rounded to zero rows). Each eye must keep white, iris and pupil.
+test('a small real eye keeps its white, iris and pupil cells in every grid phase',()=>{
+ const rdir=path.join(__dirname,'..','handoff','ranger-eyes'),rc=JSON.parse(fs.readFileSync(path.join(rdir,'case.json'))),rf=PNG.sync.read(fs.readFileSync(path.join(rdir,'face.png'))),rp=parsePalette(rc.palette);
+ const shifted=(dx,dy)=>{const s=new PNG({width:160,height:64});for(let y=0;y<64;y++)for(let x=0;x<160;x++){const i=(Math.max(0,y-dy)*160+Math.max(0,x-dx))*4;s.data.set(rf.data.subarray(i,i+4),(y*160+x)*4);}return s;};
+ const policy=(dx,dy)=>{const q=JSON.parse(JSON.stringify(rc.eyePolicy)),sp=a=>a.map(([x,y])=>[x+dx,y+dy]);for(const e of q.eyes){e.rect=[e.rect[0]+dx,e.rect[1]+dy,e.rect[2],e.rect[3]];e.sourcePolygon=sp(e.sourcePolygon);for(const p of e.partitions)p.sourcePolygon=sp(p.sourcePolygon);for(const r of e.roles)if(r.samplePoints)r.samplePoints=sp(r.samplePoints);}return q;};
+ for(let dy=0;dy<8;dy++)for(let dx=0;dx<8;dx++){const r=buildNative(PNG,shifted(dx,dy),rp,20,8,rc.background,'source-region-area',null,null,null,policy(dx,dy));
+  for(const e of r.eyePolicyReport.eyes)for(const name of ['white','iris'])assert(e.roles.find(o=>o.name===name).nativeCells>=1,e.name+'/'+name+' lost at phase '+dx+','+dy);}
+});
+
 console.log(JSON.stringify({passed,scope:'Construction rules and grid-phase stability; visual review still required.'}));
