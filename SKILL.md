@@ -26,7 +26,7 @@ metadata:
 
 ## 최초 설치 준비
 
-저장소 루트가 스킬이다. 설치 도구에는 `--path . --name joespixel`을 전달하여 폴더명을 자동 지정한다. 사용자가 폴더 이름을 바꾸거나 터미널을 직접 조작하게 하지 않는다. Node.js 20 이상을 확인하고 스킬 폴더에서 `npm ci --ignore-scripts`로 잠긴 의존성을 설치한다. 실행 환경이 없으면 완료로 보고하지 않는다. 이미지 생성은 Codex의 사용 가능한 이미지 도구를 사용한다.
+저장소 루트가 스킬이고 폴더 이름은 `joespixel`이다. 설치 위치는 실행 도구가 정한다(Codex: `~/.codex/skills/joespixel`, Claude Code: `~/.claude/skills/joespixel` 또는 프로젝트의 `.claude/skills/joespixel`). Codex 설치 도구에는 `--path . --name joespixel`을 전달한다. 사용자가 폴더 이름을 바꾸거나 터미널을 직접 조작하게 하지 않는다. 스킬 폴더에서 `npm ci --ignore-scripts`로 잠긴 의존성을 설치하고 `node scripts/check-install.cjs`가 `READY`를 출력해야 설치 완료다. `NOT READY`면 출력된 원인을 해결하기 전에는 완료로 보고하지 않는다. 같은 원안·입력이면 어느 도구·OS에서든 스크립트가 만드는 도트는 같다(CI가 실제 사례 재현으로 확인). 이미지 생성과 시각 검수는 실행 도구의 이미지 도구와 모델이 맡으므로 그 품질은 도구마다 다를 수 있고, 이미지 도구가 없으면 사용자에게 원본을 받는다.
 
 ## 최우선 판단
 

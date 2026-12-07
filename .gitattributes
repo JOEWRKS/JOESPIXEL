@@ -3,3 +3,4 @@
 .gitattributes export-ignore
 .gitignore export-ignore
 scripts/test-*.cjs export-ignore
+.github export-ignore

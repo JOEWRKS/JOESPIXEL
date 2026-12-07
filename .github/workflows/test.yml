@@ -1,0 +1,32 @@
+name: test
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [20, 26]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci --ignore-scripts
+      - run: node scripts/test-package.cjs
+      # Same dots on every OS and Node: a recorded real case must reproduce pixel for pixel.
+      - run: node handoff/rapi-fringe/replay.cjs
+      # What a user gets: the exported skill (tests excluded) installed fresh.
+      - name: install check on exported skill
+        run: |
+          mkdir ../joespixel-export
+          git archive HEAD | tar -x -C ../joespixel-export
+          cd ../joespixel-export
+          npm ci --ignore-scripts
+          node scripts/check-install.cjs
