@@ -316,3 +316,19 @@ test('a broad ink-class area lighter than the lines is reported as a shade tone;
  const t=r.tones[0];assert(t.sourceBbox[0]>=130&&t.sourceBbox[2]<210,'the shade tone is the right-hand block');assert(t.aboveLines>=4);
  assert.equal(t.meanColor,'#58365A');
 });
+
+test('a stroke tip that stops short of another stroke stays short of it on the grid',()=>{
+ // A horizontal mouth stroke ends 5 px (over three quarters of a 4 px cell) before a vertical cheek
+ // stroke. Rasterized, its end cell touched the cheek and the two read as one longer line. A tip
+ // under three quarters of a cell from the other stroke still joins it.
+ const palette=parsePalette({colors:['#FFFFFF','#432443','#FFCC99']});
+ const policy={layout:'joint-source-band',width:1,background:'#FFFFFF',backgroundTolerance:10,sourceStrokeColors:['#432443'],sourceInkRoles:[{name:'source ink',color:'#432443',kind:'stroke',observation:'Mouth and cheek contours'}]};
+ const make=mouthEnd=>{const source=new PNG({width:64,height:64}),labels=new PNG({width:64,height:64}),base=new PNG({width:16,height:16});
+  for(let p=0;p<4096;p++){source.data.writeUInt32BE(white,p*4);labels.data.writeUInt32BE(white,p*4);}for(let p=0;p<256;p++)base.data.writeUInt32BE(white,p*4);
+  const put=(x,y)=>{source.data.writeUInt32BE(ink,(y*64+x)*4);labels.data.writeUInt32BE(ink,(y*64+x)*4);};
+  for(let x=10;x<=mouthEnd;x++)for(const y of [33,34])put(x,y);for(let y=12;y<52;y++)for(const x of [47,48])put(x,y);
+  return require('./raster-owned-stroke-bands.cjs').joint(PNG,source,base,palette,policy,null,{mask:new Uint8Array(4096),cells:new Set()},labels);};
+ const apart=make(43),near=make(45),row=r=>new Set(r.report.pathCells).has(8*16+10);
+ assert.equal(row(apart),false,'mouth tip still touches the cheek line');assert.equal(apart.report.tipSeparationDecisions.length,1);requireAudit(audit(clone(apart.image),apart.report));
+ assert.equal(near.report.tipSeparationDecisions.length,0);assert.equal(row(near),true);
+});

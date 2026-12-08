@@ -377,7 +377,29 @@ function joint(PNG,source,base,palette,policy,material,features,sharedLabels,tra
   if(audit.status!=='PASS')throw Error('Rejected curve has no valid source-layout alternative: '+JSON.stringify(audit));
   emit('selected-source-layout',result.image,{curveFlow:result.report.curveFlow});return result;
  };
+ // A stroke tip that stops short of another stroke in the source stays short of it on the grid.
+ // Rasterized end cells of two separate strokes can touch when their source gap is under a cell, and
+ // the two lines then read as one longer line (ranger: the mouth's right tip, 7 px from the cheek line,
+ // joined it and the mouth read a cell too long). A free tip (no other path ends there) whose end cell
+ // touches another path's cells, with at least three quarters of a cell between them in the source,
+ // gives up that end cell when the path rasterizes to at least two cells.
+ const lineCells=lines=>lines.map(line=>{const c=new Set();for(let i=1;i<line.length;i++)for(const[x,y]of rasterPath(line[i-1],line[i],false))if(x>=0&&y>=0&&x<w&&y<h&&!locked.has(y*w+x))c.add(y*w+x);if(line.length===1){const [x,y]=line[0].map(Math.floor);if(x>=0&&y>=0&&x<w&&y<h&&!locked.has(y*w+x))c.add(y*w+x);}return c;});
+ // Decided once on the source paths; the same path ends are released in the curve layout, so the
+ // curve and source layouts keep the same topology.
+ const tipDecisions=(()=>{const own=lineCells(rawPaths),all=new Set(own.flatMap(c=>[...c])),out=[];
+  const near=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),seg=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy,t=L?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L)):0;return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
+  rawPaths.forEach((line,i)=>{if(line.length<2||own[i].size<2)return;[0,1].forEach(end=>{const tip=end?line.at(-1):line[0];
+   if(rawPaths.some((other,j)=>j!==i&&[other[0],other.at(-1)].some(e=>near(e,tip)*step<=2)))return;
+   const cell=Math.floor(tip[1])*w+Math.floor(tip[0]);if(!own[i].has(cell)||replacementDomain.has(cell)||own.some((c,j)=>j!==i&&c.has(cell)))return;
+   const touched=own.map((_,j)=>j).filter(j=>j!==i&&adj(cell,w,h,true).some(q=>own[j].has(q)));if(!touched.length)return;
+   const gap=Math.min(...touched.map(j=>rawPaths[j].length<2?near(rawPaths[j][0],tip):Math.min(...rawPaths[j].slice(1).map((p,k)=>seg(tip,rawPaths[j][k],p)))))*step;if(gap<.75*step)return;
+   out.push({path:i,end,cell,sourceGap:+gap.toFixed(1)});});});return out;})();
+ const separateTips=(set,lines)=>{if(lines.length!==rawPaths.length)return set;const own=lineCells(lines);
+  for(const d of tipDecisions){const line=lines[d.path],tip=d.end?line.at(-1):line[0],cell=Math.floor(tip[1])*w+Math.floor(tip[0]);
+   if(!set.has(cell)||own.some((c,j)=>j!==d.path&&c.has(cell)))continue;set.delete(cell);}
+  return set;};
  const paths=curveFlow?.paths??rawPaths;let cells=new Set();for(const line of paths)for(let i=1;i<line.length;i++)for(const[x,y]of rasterPath(line[i-1],line[i],false))if(x>=0&&y>=0&&x<w&&y<h&&!locked.has(y*w+x))cells.add(y*w+x);
+ cells=separateTips(cells,paths);
  cells=new Set(thinMask(cells,w));cells=shareSurfaceBoundary(coalesceStrokeJunctions(cells,paths,w,h,new Set()).cells);
  const componentCount=(set,foreground)=>{const pending=new Set();for(let p=0;p<n;p++)if(set.has(p)===foreground)pending.add(p);let count=0;while(pending.size){count++;const queue=[pending.values().next().value];pending.delete(queue[0]);for(let i=0;i<queue.length;i++)for(const r of adj(queue[i],w,h,foreground))if(pending.delete(r))queue.push(r);}return count;};
  const requiredSurfaceCells=new Set(surfaceLayout.reports.flatMap(r=>r.pathCells));
@@ -418,6 +440,7 @@ function joint(PNG,source,base,palette,policy,material,features,sharedLabels,tra
  let originalCurveCells=null;
  if(curveFlow){
   let baseline=new Set();for(const line of rawPaths)for(let i=1;i<line.length;i++)for(const[x,y]of rasterPath(line[i-1],line[i],false))if(x>=0&&y>=0&&x<w&&y<h&&!locked.has(y*w+x))baseline.add(y*w+x);
+  baseline=separateTips(baseline,rawPaths);
   baseline=shareSurfaceBoundary(coalesceStrokeJunctions(new Set(thinMask(baseline,w)),rawPaths,w,h,new Set()).cells);
   baseline=resolveSharedJunctions(baseline,false);
   originalCurveCells=baseline;
@@ -642,7 +665,7 @@ function joint(PNG,source,base,palette,policy,material,features,sharedLabels,tra
  if(curveFlow?.report.accepted&&unresolved.length)return retainSourceLayout('Curve layout vacated stroke cells that have no fill owner',{unresolved:unresolved.map(p=>[p%w,Math.floor(p/w)])});
  let residual=0,blocks=0;for(const p of band)if(!locked.has(p)&&!cells.has(p)&&ink.has(out.data.readUInt32BE(p*4)))residual++;for(let y=0;y<h-1;y++)for(let x=0;x<w-1;x++){const p=y*w+x,a=[p,p+1,p+w,p+w+1];if(a.every(v=>cells.has(v)))blocks++;}
  const sourceExteriorEvidence={version:1,method:'source-coverage-mixed-material',occupancy:exteriorPlan.occupancy.filter(([p])=>!material?.fixedCells?.has(p)),rimColors:[...exteriorPlan.rim].filter(([p])=>!writeLocked.has(p)),scope:'Source-derived mixed-material exterior, independent of the rendered path and fill claims; thinned corner cells excluded from occupancy, not width/closure checks.'};
- const report={version:1,method:'joint-source-band',broadDepth,standaloneLines,sourceShadeTones:sourceShadeTones(source,mask,depth,broadDepth,step),solidMassPixels:solidMass.reduce((t,v)=>t+v,0),broadStrokeAreas,sourceExteriorRequired:true,sourceExterior:sourceExteriorEvidence,surfaceLayout:surfaceLayout.reports,sourceInkEvidence,solidExteriorColors,exteriorClosureRequired:true,background:policy.background,exteriorFringe,curveFlowRequired:Boolean(policy.curveFlow),curveFlow:curveFlow?.report??null,colors:policy.sourceStrokeColors,sourceBridges,sourceBandPixels:sourceBand.size,sourceBand:[...band],pathCells:[...cells],expectedColors:expected,expectedFillColors:[...band].filter(p=>!cells.has(p)&&!writeLocked.has(p)).map(p=>[p,out.data.readUInt32BE(p*4)]),protectedColors:[...writeLocked].map(p=>[p,material?.fixedCells?.get(p)??base.data.readUInt32BE(p*4)]),filledMaterialCells,sharedJunctionChanges,sourcePathCount:paths.length,restored:restored.length,unresolved,residual,blocks,filledBranches,broadFillCells,junctionContractions,inkSnaps,junctionCentres,solidInkKept,topology:finalStrokeTopology,sourceWidthLimit:step*2,scope:'Declared whole source stroke bands; broad source fill and locked features retain distinct ownership. Visual source completeness remains a separate review.'};
+ const report={version:1,method:'joint-source-band',broadDepth,standaloneLines,sourceShadeTones:sourceShadeTones(source,mask,depth,broadDepth,step),solidMassPixels:solidMass.reduce((t,v)=>t+v,0),broadStrokeAreas,sourceExteriorRequired:true,sourceExterior:sourceExteriorEvidence,surfaceLayout:surfaceLayout.reports,sourceInkEvidence,solidExteriorColors,exteriorClosureRequired:true,background:policy.background,exteriorFringe,curveFlowRequired:Boolean(policy.curveFlow),curveFlow:curveFlow?.report??null,colors:policy.sourceStrokeColors,sourceBridges,sourceBandPixels:sourceBand.size,sourceBand:[...band],pathCells:[...cells],expectedColors:expected,expectedFillColors:[...band].filter(p=>!cells.has(p)&&!writeLocked.has(p)).map(p=>[p,out.data.readUInt32BE(p*4)]),protectedColors:[...writeLocked].map(p=>[p,material?.fixedCells?.get(p)??base.data.readUInt32BE(p*4)]),filledMaterialCells,sharedJunctionChanges,tipSeparationDecisions:tipDecisions.map(d=>({path:d.path,end:d.end?'last':'first',cell:[d.cell%w,Math.floor(d.cell/w)],sourceGap:d.sourceGap})),sourcePathCount:paths.length,restored:restored.length,unresolved,residual,blocks,filledBranches,broadFillCells,junctionContractions,inkSnaps,junctionCentres,solidInkKept,topology:finalStrokeTopology,sourceWidthLimit:step*2,scope:'Declared whole source stroke bands; broad source fill and locked features retain distinct ownership. Visual source completeness remains a separate review.'};
  report.exteriorReplacement={selection:completeExterior?'complete-source-ownership':'reference-source-layout',sourceMedialSamples:exteriorMedial.size,ownedCells:replacementDomain.size,regionSidesResolvedBeforeInk:Boolean(regionReference),contactJoins:exteriorJoins};
  if(material?.preservedOutline){
   const previous=material.preservedOutline,fixed=material.fixedCells;
