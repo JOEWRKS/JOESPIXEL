@@ -46,4 +46,9 @@ test('saved material route corruption is detected independently of line count',(
 });
 test('no new observation keeps the existing route empty rather than inventing lines',()=>{const f=fixture();f.material.plan.lineLayouts=[];const r=run(f);assert.equal(r.domain.size,0);assert.equal(r.lines.size,0);});
 test('saved audit retains the declared pigment of each boundary',()=>{const im=new PNG({width:2,height:1});im.data.writeUInt32BE(0x222222ff,0);im.data.writeUInt32BE(0x774433ff,4);const r=[{id:'two-pigments',colors:[],fillCells:[],pathCells:[0,1],contourColor:'#222222',pathColors:[[0,'#222222'],[1,'#774433']]}];assert.equal(auditMaterialSurfaces(im,r).status,'PASS');im.data.writeUInt32BE(0x222222ff,4);assert.equal(auditMaterialSurfaces(im,r).status,'FAIL');});
+test('a layout whose observed paths are all omit-subcell keeps its connected plane',()=>{
+ // Review finding: with no required path the beam kept its initial state without routes and threw.
+ const f=fixture(),l=f.material.plan.lineLayouts[0];l.paths[0].priority='omit-subcell';layout.validate([l],32,32,palette);
+ const r=run(f);assert.equal(r.lines.size,0);assert(r.fills.size);assert(r.reports[0].planes[0].route.length>=4);assert.equal(r.reports[0].omitted.length,1);
+});
 console.log(JSON.stringify({passed:count,scope:'Joint allocation mechanics only; visual inspection remains required.'}));

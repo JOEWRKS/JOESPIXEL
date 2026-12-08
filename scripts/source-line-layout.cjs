@@ -53,7 +53,10 @@ function plan(source,base,labels,material,features){
     if(!result.has(key)||cost<result.get(key).cost)result.set(key,{cells,cost,path,ends,offset:[dx,dy]});
    }need(result.size,'required path has no capacity: '+path.id);return [...result.values()].sort((a,b)=>a.cost-b.cost);
   });
-  let beam=[{cells:new Set(),cost:0,paths:[]}];
+  // The empty allocation carries its own plane routes, so a layout whose observed paths are all
+  // omit-subcell still keeps (and checks) its connected planes.
+  const emptyRoutes=l.planes.map((p,i)=>planeRoute(p,planeMasks[i],new Set()));need(emptyRoutes.every(Boolean),'connected plane has no route through its observed material: '+l.id);
+  let beam=[{cells:new Set(),cost:0,paths:[],routes:emptyRoutes}];
   for(const options of choices){const next=[];for(const state of beam)for(const c of options){
    if(c.ends.some(end=>state.paths.some(p=>p.ends.some(other=>end.key===other.key&&![...end.cells].some(q=>other.cells.has(q))))))continue;
    const cells=new Set([...state.cells,...c.cells]);if([...cells].some(p=>p%w+1<w&&[p+1,p+w,p+w+1].every(q=>cells.has(q))))continue;
