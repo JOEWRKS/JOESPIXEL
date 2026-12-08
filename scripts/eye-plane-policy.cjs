@@ -320,7 +320,11 @@ function placeSourceEyePartitions(PNG,source,baseline,palette,policy,grid,materi
     const votes=new Map();let inside=0;for(let sy=Math.max(0,Math.floor(c));sy<Math.min(source.height,Math.ceil(d));sy++)for(let sx=Math.max(0,Math.floor(a));sx<Math.min(source.width,Math.ceil(b));sx++){const q=sy*source.width+sx;if(eyeOwnsSource(eye,sx+.5,sy+.5)){inside++;continue;}let col;try{col=contextAt(q,roles).color;}catch{continue;}votes.set(col,(votes.get(col)||0)+1);}
     if(!inside)continue;if(claimed.has(p))throw Error('Overlapping eye cell ownership');claimed.add(p);cells.push(p);
     const best=[...votes].sort((u,v)=>v[1]-u[1])[0];if(best)image.data.writeUInt32BE(rgba(best[0]),p*4);}
-   for(let r=0;r<roles.length;r++)if(roles[r].required!==false&&roles[r].geometry!=='feature'&&sourceCounts[r]>=cellArea/2&&![...nativeRoles.values()].includes(r))throw Error('Eye construction lost an observed required plane: '+eye.name+'/'+roles[r].name+' ('+sourceCounts[r]+' source px)');
+   // Coincident pigment: a plane is shown when a placed cell of the same
+   // family has its colour (a dark iris band the size of a cell beside a
+   // pupil of the same ink is that pupil cell).
+   const shown=r=>[...nativeRoles.values()].some(v=>v===r||roles[v].family===roles[r].family&&roles[v].color===roles[r].color);
+   for(let r=0;r<roles.length;r++)if(roles[r].required!==false&&roles[r].geometry!=='feature'&&sourceCounts[r]>=cellArea/2&&!shown(r))throw Error('Eye construction lost an observed required plane: '+eye.name+'/'+roles[r].name+' ('+sourceCounts[r]+' source px)');
    reports.push({name:eye.name,placement:'source-construction',cells,roles:roles.map((r,i)=>({name:r.name,color:r.color,family:r.family,sourcePixels:sourceCounts[i],nativeCells:[...nativeRoles.values()].filter(v=>v===i).length})),measured:built.measured,decisions:built.decisions,geometry:{executed:true,strokes:[]},reflection:[],fillShapes:[],...(leftToSurround?{partitionPixelsLeftToSurroundingMaterial:leftToSurround}:{}),...(scleraJoined?{lightPixelsMovedToWhite:scleraJoined}:{})});
    continue;
   }

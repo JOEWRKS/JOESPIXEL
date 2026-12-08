@@ -86,7 +86,11 @@ function constructEye({eye,roles,labels,source,grid,width,height,contextColorAt}
   // lid row of the iris columns. A sloping lid that covers an iris cell in
   // one column takes it (the lid is written last); the count stays.
   const top=lidCols.length?median(lidCols.map(lidLastRow))+1:place(iy0,iy1).start,visTop=lidCols.length?Math.max(iy0,median(lidCols.map(lidBottom))):iy0;
-  const visible=Math.max(1,Math.round(iy1-visTop)),rows=Array.from({length:visible},(_,i)=>top+i);
+  // Hung rows never start below the measured iris bottom: a thin lid that
+  // rounds onto the iris top row pushed a two-row box past the iris into
+  // skin (ranger: iris cells on skin-owned cells blocked the material audit).
+  const visible=Math.max(1,Math.round(iy1-visTop)),rows=Array.from({length:visible},(_,i)=>top+i).filter((r,i)=>i===0||r<iy1);
+  if(rows.length<visible)decisions.push('iris rows stop at the measured iris bottom');
   // Pupil and reflection are placed relative to the iris box, by their
   // measured offset from the iris centre, so they move with the box.
   box={c0,c1,rows,mapU:u=>u-(ix0+ix1)/2+(c0+c1+1)/2,mapV:v=>v-(visTop+iy1)/2+(rows[0]+rows.at(-1)+1)/2};
@@ -102,7 +106,7 @@ function constructEye({eye,roles,labels,source,grid,width,height,contextColorAt}
  // Opening rows per column, hung from that column's lid.
  const openBands=columnBands(opening,openCols),open=new Map();
  for(const [c,b] of openBands){let rows=[];
-  if(lidLastRow(c)!==null){const n=Math.round(b.bottom-Math.max(b.top,lidBottom(c)));for(let i=1;i<=n;i++)rows.push(lidLastRow(c)+i);}
+  if(lidLastRow(c)!==null){const n=Math.round(b.bottom-Math.max(b.top,lidBottom(c)));for(let i=1;i<=n;i++){const r=lidLastRow(c)+i;if(i>1&&r>=b.bottom)break;rows.push(r);}}
   else{const p=place(b.top,b.bottom);for(let r=p.start;r<p.start+p.n;r++)rows.push(r);}
   // A sclera column the measured white width asked for keeps one row below
   // its lid even when a drooping lid end leaves under half a cell of median
@@ -119,7 +123,11 @@ function constructEye({eye,roles,labels,source,grid,width,height,contextColorAt}
   const tones=toneRoles.map(r=>({r,n:(groups.get(r)??[]).filter(q=>irisSet.has(q)).length,lum:luminance(roles[r].color)})).sort((a,b)=>a.lum-b.lum);
   const h=box.rows.length;let darkRows=0;
   if(tones.length>=2){const dark=tones[0],lit=tones.slice(1).reduce((s,t)=>s+t.n,0);darkRows=Math.round(dark.n/Math.max(1,dark.n+lit)*h);
-   if(lit>=cellArea/2&&darkRows>=h&&h>1)darkRows=h-1;if(dark.n>=cellArea/2&&darkRows<1&&h>1)darkRows=1;
+   if(lit>=cellArea/2&&darkRows>=h&&h>1)darkRows=h-1;
+   // One visible row cannot stack a dark top band over the lit iris; the lid
+   // above already darkens it, so the row keeps the lit tone (ranger: the
+   // dark band and the pupil took both cells of a 2x1 box and lost the iris).
+   if(h===1&&lit>=cellArea/2)darkRows=0;if(dark.n>=cellArea/2&&darkRows<1&&h>1)darkRows=1;
    measured.irisTones={darkPixels:dark.n,lightPixels:lit,darkRows,rows:h};}
   const fillTone=tones.length?tones.at(-1).r:pupilRoles[0];
   box.rows.forEach((r,i)=>{for(let c=box.c0;c<=box.c1;c++)set(c,r,i<darkRows?tones[0].r:fillTone);});

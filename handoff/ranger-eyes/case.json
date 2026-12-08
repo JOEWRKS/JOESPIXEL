@@ -806,5 +806,720 @@
     ]
    }
   ]
+ },
+ "second": {
+  "observation": "A later Codex run on the same character: separate dark iris band, 12 px pupil, its own palette.",
+  "background": "#FDF4DD",
+  "palette": {
+   "colors": [
+    "#FDF4DD",
+    "#211C16",
+    "#D39362",
+    "#E3A572",
+    "#A86F45",
+    "#945932",
+    "#6B4124",
+    "#804D29",
+    "#B59B73",
+    "#8B7553",
+    "#555236",
+    "#736B49",
+    "#3D3C28",
+    "#674930",
+    "#715236",
+    "#503825",
+    "#494138",
+    "#D0A45D",
+    "#D6C197",
+    "#E4D5B1",
+    "#C1AE8A",
+    "#B4AD7E",
+    "#948E65",
+    "#8C9E91",
+    "#9C603F",
+    "#F8F4E6",
+    "#805E3F"
+   ],
+   "colorCount": 27
+  },
+  "eyePolicy": {
+   "version": 1,
+   "visibility": "visible",
+   "placement": "source-construction",
+   "geometryPolicy": "source-stroke-fill",
+   "observation": "Both eyes visible. Native grid fixed by user; test whether observed lid, sclera, iris and pupil fit without changing gaze.",
+   "eyes": [
+    {
+     "name": "screen-left",
+     "rect": [
+      33,
+      24,
+      39,
+      24
+     ],
+     "sourcePolygon": [
+      [
+       34,
+       35
+      ],
+      [
+       39,
+       28
+      ],
+      [
+       50,
+       25
+      ],
+      [
+       61,
+       28
+      ],
+      [
+       70,
+       37
+      ],
+      [
+       64,
+       43
+      ],
+      [
+       49,
+       46
+      ],
+      [
+       38,
+       42
+      ]
+     ],
+     "reflection": "if-room",
+     "observation": "Source eye has a thin lid around sclera and a brown iris with a dark central pupil. Iris ring and central pupil are observed separately; small eye lid is a source fill as specified for 1-3-cell eyes. Construction-specific input: observed upper lid is measured as stroke; preserve source thickness. No role is made optional to suppress a failure. Skin is an unprotected surrounding context role, not an eye interior component. Facial skin remains mandatory in material/visual review. Lid, white, iris and pupil remain required. Correction after source-role report: identical white/light samples must not route sclera in peripheral partitions to optional reflections. Peripheral partitions now use white; light is allowed only in the observed central pupil window.",
+     "roles": [
+      {
+       "name": "lid",
+       "color": "#211C16",
+       "colors": [
+        "#211C16"
+       ],
+       "samples": [
+        [
+         33,
+         28,
+         22
+        ]
+       ],
+       "family": "lid",
+       "geometry": "stroke",
+       "required": true,
+       "width": 1,
+       "closed": false,
+       "thickness": "source"
+      },
+      {
+       "name": "white",
+       "color": "#F8F4E6",
+       "colors": [
+        "#F8F4E6"
+       ],
+       "samples": [
+        [
+         248,
+         244,
+         230
+        ]
+       ],
+       "family": "white",
+       "geometry": "fill",
+       "required": true
+      },
+      {
+       "name": "skin",
+       "color": "#D39362",
+       "colors": [
+        "#D39362"
+       ],
+       "samples": [
+        [
+         211,
+         147,
+         98
+        ]
+       ],
+       "family": "skin",
+       "geometry": "fill",
+       "required": false
+      },
+      {
+       "name": "skin-shadow",
+       "color": "#A86F45",
+       "colors": [
+        "#A86F45"
+       ],
+       "samples": [
+        [
+         168,
+         111,
+         69
+        ]
+       ],
+       "family": "skin",
+       "geometry": "fill",
+       "required": false
+      },
+      {
+       "name": "iris",
+       "color": "#805E3F",
+       "colors": [
+        "#805E3F"
+       ],
+       "samples": [
+        [
+         128,
+         94,
+         63
+        ]
+       ],
+       "family": "iris",
+       "geometry": "fill",
+       "required": true
+      },
+      {
+       "name": "iris-dark",
+       "color": "#211C16",
+       "colors": [
+        "#211C16"
+       ],
+       "samples": [
+        [
+         33,
+         28,
+         22
+        ]
+       ],
+       "family": "iris",
+       "geometry": "fill",
+       "required": true
+      },
+      {
+       "name": "pupil",
+       "color": "#211C16",
+       "colors": [
+        "#211C16"
+       ],
+       "samples": [
+        [
+         33,
+         28,
+         22
+        ]
+       ],
+       "family": "iris",
+       "geometry": "fill",
+       "required": true,
+       "protect": true
+      },
+      {
+       "name": "light",
+       "color": "#F8F4E6",
+       "colors": [
+        "#F8F4E6"
+       ],
+       "samples": [
+        [
+         248,
+         244,
+         230
+        ]
+       ],
+       "family": "iris",
+       "geometry": "feature",
+       "required": false
+      }
+     ],
+     "baseRoles": [
+      "lid",
+      "white",
+      "skin",
+      "skin-shadow"
+     ],
+     "contextRoles": [
+      "skin",
+      "skin-shadow",
+      "white"
+     ],
+     "partitions": [
+      {
+       "name": "iris-top",
+       "sourcePolygon": [
+        [
+         44,
+         31
+        ],
+        [
+         59,
+         31
+        ],
+        [
+         59,
+         33
+        ],
+        [
+         44,
+         33
+        ]
+       ],
+       "roles": [
+        "iris",
+        "iris-dark",
+        "white"
+       ],
+       "observation": "Observed iris peripheral pigment excluding central pupil and upper lid band; source-space partition."
+      },
+      {
+       "name": "iris-left",
+       "sourcePolygon": [
+        [
+         44,
+         33
+        ],
+        [
+         48,
+         33
+        ],
+        [
+         48,
+         40
+        ],
+        [
+         44,
+         40
+        ]
+       ],
+       "roles": [
+        "iris",
+        "iris-dark",
+        "white"
+       ],
+       "observation": "Observed iris peripheral pigment excluding central pupil and upper lid band; source-space partition."
+      },
+      {
+       "name": "iris-right",
+       "sourcePolygon": [
+        [
+         54,
+         33
+        ],
+        [
+         59,
+         33
+        ],
+        [
+         59,
+         40
+        ],
+        [
+         54,
+         40
+        ]
+       ],
+       "roles": [
+        "iris",
+        "iris-dark",
+        "white"
+       ],
+       "observation": "Observed iris peripheral pigment excluding central pupil and upper lid band; source-space partition."
+      },
+      {
+       "name": "iris-bottom",
+       "sourcePolygon": [
+        [
+         44,
+         40
+        ],
+        [
+         59,
+         40
+        ],
+        [
+         59,
+         44
+        ],
+        [
+         44,
+         44
+        ]
+       ],
+       "roles": [
+        "iris",
+        "iris-dark",
+        "white"
+       ],
+       "observation": "Observed iris peripheral pigment excluding central pupil and upper lid band; source-space partition."
+      },
+      {
+       "name": "central-pupil",
+       "sourcePolygon": [
+        [
+         48,
+         33
+        ],
+        [
+         54,
+         33
+        ],
+        [
+         54,
+         40
+        ],
+        [
+         48,
+         40
+        ]
+       ],
+       "roles": [
+        "pupil",
+        "iris",
+        "light"
+       ],
+       "observation": "Observed central dark pupil inside iris; reflection is optional and cannot erase pupil."
+      }
+     ]
+    },
+    {
+     "name": "screen-right",
+     "rect": [
+      89,
+      24,
+      33,
+      26
+     ],
+     "sourcePolygon": [
+      [
+       90,
+       36
+      ],
+      [
+       95,
+       29
+      ],
+      [
+       104,
+       27
+      ],
+      [
+       113,
+       30
+      ],
+      [
+       120,
+       37
+      ],
+      [
+       114,
+       45
+      ],
+      [
+       100,
+       47
+      ],
+      [
+       92,
+       42
+      ]
+     ],
+     "reflection": "if-room",
+     "observation": "Source eye has a thin lid around sclera and a brown iris with a dark central pupil. Iris ring and central pupil are observed separately; small eye lid is a source fill as specified for 1-3-cell eyes. Construction-specific input: observed upper lid is measured as stroke; preserve source thickness. No role is made optional to suppress a failure. Skin is an unprotected surrounding context role, not an eye interior component. Facial skin remains mandatory in material/visual review. Lid, white, iris and pupil remain required. Correction after source-role report: identical white/light samples must not route sclera in peripheral partitions to optional reflections. Peripheral partitions now use white; light is allowed only in the observed central pupil window.",
+     "roles": [
+      {
+       "name": "lid",
+       "color": "#211C16",
+       "colors": [
+        "#211C16"
+       ],
+       "samples": [
+        [
+         33,
+         28,
+         22
+        ]
+       ],
+       "family": "lid",
+       "geometry": "stroke",
+       "required": true,
+       "width": 1,
+       "closed": false,
+       "thickness": "source"
+      },
+      {
+       "name": "white",
+       "color": "#F8F4E6",
+       "colors": [
+        "#F8F4E6"
+       ],
+       "samples": [
+        [
+         248,
+         244,
+         230
+        ]
+       ],
+       "family": "white",
+       "geometry": "fill",
+       "required": true
+      },
+      {
+       "name": "skin",
+       "color": "#D39362",
+       "colors": [
+        "#D39362"
+       ],
+       "samples": [
+        [
+         211,
+         147,
+         98
+        ]
+       ],
+       "family": "skin",
+       "geometry": "fill",
+       "required": false
+      },
+      {
+       "name": "skin-shadow",
+       "color": "#A86F45",
+       "colors": [
+        "#A86F45"
+       ],
+       "samples": [
+        [
+         168,
+         111,
+         69
+        ]
+       ],
+       "family": "skin",
+       "geometry": "fill",
+       "required": false
+      },
+      {
+       "name": "iris",
+       "color": "#805E3F",
+       "colors": [
+        "#805E3F"
+       ],
+       "samples": [
+        [
+         128,
+         94,
+         63
+        ]
+       ],
+       "family": "iris",
+       "geometry": "fill",
+       "required": true
+      },
+      {
+       "name": "iris-dark",
+       "color": "#211C16",
+       "colors": [
+        "#211C16"
+       ],
+       "samples": [
+        [
+         33,
+         28,
+         22
+        ]
+       ],
+       "family": "iris",
+       "geometry": "fill",
+       "required": true
+      },
+      {
+       "name": "pupil",
+       "color": "#211C16",
+       "colors": [
+        "#211C16"
+       ],
+       "samples": [
+        [
+         33,
+         28,
+         22
+        ]
+       ],
+       "family": "iris",
+       "geometry": "fill",
+       "required": true,
+       "protect": true
+      },
+      {
+       "name": "light",
+       "color": "#F8F4E6",
+       "colors": [
+        "#F8F4E6"
+       ],
+       "samples": [
+        [
+         248,
+         244,
+         230
+        ]
+       ],
+       "family": "iris",
+       "geometry": "feature",
+       "required": false
+      }
+     ],
+     "baseRoles": [
+      "lid",
+      "white",
+      "skin",
+      "skin-shadow"
+     ],
+     "contextRoles": [
+      "skin",
+      "skin-shadow",
+      "white"
+     ],
+     "partitions": [
+      {
+       "name": "iris-top",
+       "sourcePolygon": [
+        [
+         98,
+         33
+        ],
+        [
+         111,
+         33
+        ],
+        [
+         111,
+         35
+        ],
+        [
+         98,
+         35
+        ]
+       ],
+       "roles": [
+        "iris",
+        "iris-dark",
+        "white"
+       ],
+       "observation": "Observed iris peripheral pigment excluding central pupil and upper lid band; source-space partition."
+      },
+      {
+       "name": "iris-left",
+       "sourcePolygon": [
+        [
+         98,
+         35
+        ],
+        [
+         102,
+         35
+        ],
+        [
+         102,
+         42
+        ],
+        [
+         98,
+         42
+        ]
+       ],
+       "roles": [
+        "iris",
+        "iris-dark",
+        "white"
+       ],
+       "observation": "Observed iris peripheral pigment excluding central pupil and upper lid band; source-space partition."
+      },
+      {
+       "name": "iris-right",
+       "sourcePolygon": [
+        [
+         107,
+         35
+        ],
+        [
+         111,
+         35
+        ],
+        [
+         111,
+         42
+        ],
+        [
+         107,
+         42
+        ]
+       ],
+       "roles": [
+        "iris",
+        "iris-dark",
+        "white"
+       ],
+       "observation": "Observed iris peripheral pigment excluding central pupil and upper lid band; source-space partition."
+      },
+      {
+       "name": "iris-bottom",
+       "sourcePolygon": [
+        [
+         98,
+         42
+        ],
+        [
+         111,
+         42
+        ],
+        [
+         111,
+         46
+        ],
+        [
+         98,
+         46
+        ]
+       ],
+       "roles": [
+        "iris",
+        "iris-dark",
+        "white"
+       ],
+       "observation": "Observed iris peripheral pigment excluding central pupil and upper lid band; source-space partition."
+      },
+      {
+       "name": "central-pupil",
+       "sourcePolygon": [
+        [
+         102,
+         35
+        ],
+        [
+         107,
+         35
+        ],
+        [
+         107,
+         42
+        ],
+        [
+         102,
+         42
+        ]
+       ],
+       "roles": [
+        "pupil",
+        "iris",
+        "light"
+       ],
+       "observation": "Observed central dark pupil inside iris; reflection is optional and cannot erase pupil."
+      }
+     ]
+    }
+   ]
+  }
  }
 }

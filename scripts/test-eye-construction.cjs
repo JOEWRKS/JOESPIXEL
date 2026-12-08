@@ -64,13 +64,15 @@ test('the real eyes keep their iris structure across grid phases',()=>{
 });
 // Ranger crop with the eye policy a Codex run wrote at 128x192. Before: every one of the 64 grid
 // phases was blocked (an 11-12 px iris rounded to one column under the pupil, or a corner white
-// wedge under a drooping lid end rounded to zero rows). Each eye must keep white, iris and pupil.
+// wedge under a drooping lid end rounded to zero rows). A second run (dark iris band, 12 px pupil)
+// was blocked in 16 phases: the dark band and pupil took a one-row box. Each eye keeps white and iris.
 test('a small real eye keeps its white, iris and pupil cells in every grid phase',()=>{
- const rdir=path.join(__dirname,'..','handoff','ranger-eyes'),rc=JSON.parse(fs.readFileSync(path.join(rdir,'case.json'))),rf=PNG.sync.read(fs.readFileSync(path.join(rdir,'face.png'))),rp=parsePalette(rc.palette);
+ const rdir=path.join(__dirname,'..','handoff','ranger-eyes'),cases=JSON.parse(fs.readFileSync(path.join(rdir,'case.json'))),rf=PNG.sync.read(fs.readFileSync(path.join(rdir,'face.png')));
  const shifted=(dx,dy)=>{const s=new PNG({width:160,height:64});for(let y=0;y<64;y++)for(let x=0;x<160;x++){const i=(Math.max(0,y-dy)*160+Math.max(0,x-dx))*4;s.data.set(rf.data.subarray(i,i+4),(y*160+x)*4);}return s;};
- const policy=(dx,dy)=>{const q=JSON.parse(JSON.stringify(rc.eyePolicy)),sp=a=>a.map(([x,y])=>[x+dx,y+dy]);for(const e of q.eyes){e.rect=[e.rect[0]+dx,e.rect[1]+dy,e.rect[2],e.rect[3]];e.sourcePolygon=sp(e.sourcePolygon);for(const p of e.partitions)p.sourcePolygon=sp(p.sourcePolygon);for(const r of e.roles)if(r.samplePoints)r.samplePoints=sp(r.samplePoints);}return q;};
+ for(const rc of [cases,cases.second]){const rp=parsePalette(rc.palette);
+ const policy=(dx,dy)=>{const q=JSON.parse(JSON.stringify(rc.eyePolicy)),sp=a=>a.map(([x,y])=>[x+dx,y+dy]);for(const e of q.eyes){e.rect=[e.rect[0]+dx,e.rect[1]+dy,e.rect[2],e.rect[3]];e.sourcePolygon=sp(e.sourcePolygon);for(const p of e.partitions??[])p.sourcePolygon=sp(p.sourcePolygon);for(const r of e.roles)if(r.samplePoints)r.samplePoints=sp(r.samplePoints);}return q;};
  for(let dy=0;dy<8;dy++)for(let dx=0;dx<8;dx++){const r=buildNative(PNG,shifted(dx,dy),rp,20,8,rc.background,'source-region-area',null,null,null,policy(dx,dy));
-  for(const e of r.eyePolicyReport.eyes)for(const name of ['white','iris'])assert(e.roles.find(o=>o.name===name).nativeCells>=1,e.name+'/'+name+' lost at phase '+dx+','+dy);}
+  for(const e of r.eyePolicyReport.eyes)for(const name of ['white','iris'])assert(e.roles.find(o=>o.name===name).nativeCells>=1,e.name+'/'+name+' lost at phase '+dx+','+dy);}}
 });
 
 console.log(JSON.stringify({passed,scope:'Construction rules and grid-phase stability; visual review still required.'}));
