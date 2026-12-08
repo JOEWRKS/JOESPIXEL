@@ -24,12 +24,15 @@ function assertInteriorShade(policy,materialPlan,palette){
  }
  return list;
 }
-function applyInteriorShade(image,policy,materialPlan,palette,featureCells){
+// lineCells: the placed stroke-path cells this pass may recolour. An ink-coloured filled mass or a
+// preserved cell is not a line even when its colour is ink (its fill expectation would then fail).
+function applyInteriorShade(image,policy,materialPlan,palette,featureCells,lineCells){
+ if(!(lineCells instanceof Set))throw Error('interiorShade needs the placed stroke-path cells it may recolour');
  const list=assertInteriorShade(policy,materialPlan,palette);if(!list.length)return null;
  const W=image.width,H=image.height,rgba=c=>parseInt(c.slice(1)+'ff',16),ink=new Set((policy.colors??[]).map(rgba)),bg=rgba(policy.background);
  const owners=new Map();for(const r of materialPlan.regions)for(const c of r.colors??[]){const v=rgba(c);if(!owners.has(v))owners.set(v,new Set());owners.get(v).add(r.material);}
  const shade=new Map(list.map(e=>[e.material,rgba(e.color)])),value=p=>image.data.readUInt32BE(p*4),changes=[];
- for(let y=0;y<H;y++)for(let x=0;x<W;x++){const p=y*W+x;if(!ink.has(value(p))||featureCells?.has(p))continue;
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const p=y*W+x;if(!lineCells.has(p)||!ink.has(value(p))||featureCells?.has(p))continue;
   let exterior=false,materials=new Set(),ambiguous=false;
   for(let dy=-1;dy<=1&&!exterior;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const u=x+dx,v=y+dy;if(u<0||v<0||u>=W||v>=H){exterior=true;break;}const q=v*W+u,c=value(q);if(c===bg){exterior=true;break;}
    if(ink.has(c)||Math.abs(dx)+Math.abs(dy)!==1)continue;const o=owners.get(c);if(!o||o.size!==1){ambiguous=true;continue;}materials.add([...o][0]);}

@@ -223,6 +223,13 @@ function refineRegions(PNG, source, native, palette, fit, regions, sourceColors 
   }};
 }
 
+// Cells the interior line tone may recolour: placed stroke paths, never an ink-coloured filled
+// mass or a preserved / immutable cell (their own expectations are audited separately).
+function lineCellsForShade(report) {
+  const keep = new Set([...(report.filledMaterialCells ?? []), ...(report.protectedColors ?? []).map(([p]) => p), ...(report.immutableColors ?? [])]);
+  return new Set((report.pathCells ?? []).filter((p) => !keep.has(p)));
+}
+
 function buildNative(PNG, source, palette, width, height, background, sampling = 'nearest', protection = null, regions = null, structure = null, eyePolicy = null, formPolicy = null, outlinePolicy = null, materialPlan = null, trace = null) {
   const emit=(stage,image,details)=>require('./conversion-trace.cjs').snapshot(PNG,trace,stage,image,details);
   emit('source',source);
@@ -345,7 +352,7 @@ function buildNative(PNG, source, palette, width, height, background, sampling =
       // and the stroke audit below checks the saved pixels against the same
       // decision (expected colours are updated, not skipped).
       if(outlinePolicy.interiorShade){
-        const shaded=require('./interior-line-shade.cjs').applyInteriorShade(result.image,outlinePolicy,material?.plan,palette,ownership.cells);
+        const shaded=require('./interior-line-shade.cjs').applyInteriorShade(result.image,outlinePolicy,material?.plan,palette,ownership.cells,lineCellsForShade(result.report));
         const tone=new Map(shaded.cells);result.report.expectedColors=result.report.expectedColors.map(([p,c])=>tone.has(p)?[p,tone.get(p)]:[p,c]);
         result.report.interiorShade={rule:shaded.rule,cells:shaded.cells.length,byMaterial:shaded.byMaterial};
         emit('interior-line-shade',result.image,result.report.interiorShade);
