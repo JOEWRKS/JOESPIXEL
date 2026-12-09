@@ -56,9 +56,16 @@ function constructEye({eye,roles,labels,source,grid,width,height,contextColorAt}
  for(const [c,b] of lidBands){const p=place(b.top,b.bottom);lidRows.set(c,Array.from({length:p.n},(_,i)=>p.start+i));}
  // A column whose rows differ from two agreeing neighbours is a notch.
  for(const c of [...lidRows.keys()].sort((a,b)=>a-b)){const l=lidRows.get(c-1),r=lidRows.get(c+1),m=lidRows.get(c);if(l&&r&&l.join()===r.join()&&m.join()!==l.join()&&Math.abs(m.length-l.length)<=1)lidRows.set(c,[...l]);}
+ // One-row lids are one row per eye. Rounding each column separately turned a lid whose column centres
+ // differ by under half a cell into a staircase; the iris then sat between lid rows and the white was
+ // pushed a row down (ranger, 1-row opening). A lid whose centres spread half a cell or more is a real
+ // slope and keeps its per-column rows.
+ let lidRow=null;
+ if(lidRows.size&&[...lidRows.values()].every(v=>v.length===1)){const cents=[...lidBands.values()].map(b=>(b.top+b.bottom)/2);
+  if(Math.max(...cents)-Math.min(...cents)<.5){lidRow=Math.floor(median(cents));for(const c of lidRows.keys())lidRows.set(c,[lidRow]);}}
  measured.lid={columns:[...lidBands].map(([c,b])=>({column:c,top:+b.top.toFixed(2),bottom:+b.bottom.toFixed(2)}))};
  const lidBottom=c=>lidBands.get(c)?.bottom,lidLastRow=c=>lidRows.has(c)?Math.max(...lidRows.get(c)):null;
- const cells=new Map(),decisions=[];const set=(c,r,role)=>{if(c>=0&&c<width&&r>=0&&r<height)cells.set(r*width+c,role);};
+ const cells=new Map(),decisions=lidRow===null?[]:['one-row lid placed on one row: '+lidRow];const set=(c,r,role)=>{if(c>=0&&c<width&&r>=0&&r<height)cells.set(r*width+c,role);};
  const lidColor=roles[lidRoles[0]].color,ink=(c,r)=>{const [a,b]=grid.x[c]??[0,0],[d,e]=grid.y[r]??[0,0];let n=0;for(let y=Math.floor(d);y<Math.ceil(e);y++)for(let x=Math.floor(a);x<Math.ceil(b);x++){const q=y*W+x,l=labels.get(q);if(l!==undefined?lidRoles.includes(l):contextColorAt(q)===lidColor)n++;}return n;};
  // 2-3. Horizontal structure hangs from the iris box: the box is the rounded
  // iris width; each side gets the rounded measured sclera width (from the
@@ -102,7 +109,7 @@ function constructEye({eye,roles,labels,source,grid,width,height,contextColorAt}
  // The upper lid bounds every open column: an open column past the measured
  // lid span takes the nearest measured lid band (a lid end that droops
  // below its neighbours otherwise left the top of the sclera open).
- if(openCols){const missing=openCols.filter(c=>!lidRows.has(c));if(missing.length){const extra=columnBands(lid,missing);for(const [c,b] of extra){const p=place(b.top,b.bottom);lidRows.set(c,Array.from({length:p.n},(_,i)=>p.start+i));lidBands.set(c,b);}decisions.push('lid extended over open columns '+missing.join(','));}}
+ if(openCols){const missing=openCols.filter(c=>!lidRows.has(c));if(missing.length){const extra=columnBands(lid,missing);for(const [c,b] of extra){const p=place(b.top,b.bottom);lidRows.set(c,lidRow!==null&&p.n===1?[lidRow]:Array.from({length:p.n},(_,i)=>p.start+i));lidBands.set(c,b);}decisions.push('lid extended over open columns '+missing.join(','));}}
  // Opening rows per column, hung from that column's lid.
  const openBands=columnBands(opening,openCols),open=new Map();
  for(const [c,b] of openBands){let rows=[];

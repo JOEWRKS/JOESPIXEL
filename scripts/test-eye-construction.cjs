@@ -75,4 +75,23 @@ test('a small real eye keeps its white, iris and pupil cells in every grid phase
   for(const e of r.eyePolicyReport.eyes)for(const name of ['white','iris'])assert(e.roles.find(o=>o.name===name).nativeCells>=1,e.name+'/'+name+' lost at phase '+dx+','+dy);}}
 });
 
+// Ranger: a one-row lid whose column centres differ by under half a cell was rounded per column into a
+// staircase, so the iris sat between lid rows and the white was pushed a row down. The lid is one row
+// per eye, and the white and iris start in the row under it.
+test('a one-row lid is one row per eye and the opening starts under it',()=>{
+ const rdir=path.join(__dirname,'..','handoff','ranger-eyes'),cases=JSON.parse(fs.readFileSync(path.join(rdir,'case.json'))),rf=PNG.sync.read(fs.readFileSync(path.join(rdir,'face.png')));
+ const shifted=(dx,dy)=>{const s=new PNG({width:160,height:64});for(let y=0;y<64;y++)for(let x=0;x<160;x++){const i=(Math.max(0,y-dy)*160+Math.max(0,x-dx))*4;s.data.set(rf.data.subarray(i,i+4),(y*160+x)*4);}return s;};
+ const median=v=>{const a=[...v].sort((x,y)=>x-y);return a[Math.round((a.length-1)/2)];};let checked=0;
+ for(const rc of [cases,cases.second]){const rp=parsePalette(rc.palette);
+  const policy=(dx,dy)=>{const q=JSON.parse(JSON.stringify(rc.eyePolicy)),sp=a=>a.map(([x,y])=>[x+dx,y+dy]);for(const e of q.eyes){e.rect=[e.rect[0]+dx,e.rect[1]+dy,e.rect[2],e.rect[3]];e.sourcePolygon=sp(e.sourcePolygon);for(const p of e.partitions??[])p.sourcePolygon=sp(p.sourcePolygon);for(const r of e.roles)if(r.samplePoints)r.samplePoints=sp(r.samplePoints);}return q;};
+  for(let dy=0;dy<8;dy++)for(let dx=0;dx<8;dx++){const r=buildNative(PNG,shifted(dx,dy),rp,20,8,rc.background,'source-region-area',null,null,null,policy(dx,dy));
+   for(const e of r.eyePolicyReport.eyes){const cols=e.measured.lid.columns,cents=cols.map(c=>(c.top+c.bottom)/2);if(cols.some(c=>Math.round(c.bottom-c.top)>1)||Math.max(...cents)-Math.min(...cents)>=.48)continue; // report rounds to 0.01 cell
+    const lidRow=Math.floor(median(cents)),hex=n=>parseInt(n.slice(1)+'ff',16),at=p=>r.image.data.readUInt32BE(p*4),role=n=>e.roles.find(o=>o.name===n);
+    const rows=n=>e.cells.filter(p=>at(p)===hex(role(n).color)).map(p=>Math.floor(p/20));
+    const iris=rows('iris'),white=rows('white');
+    assert(iris.every(y=>y>lidRow),e.name+' iris above or in lid row '+lidRow+' at phase '+dx+','+dy);
+    assert(Math.min(...iris,...white)===lidRow+1,e.name+' opening does not start under lid row '+lidRow+' at phase '+dx+','+dy+' '+JSON.stringify({iris,white}));checked++;}}}
+ assert(checked>=100,'too few one-row lids checked: '+checked);
+});
+
 console.log(JSON.stringify({passed,scope:'Construction rules and grid-phase stability; visual review still required.'}));
