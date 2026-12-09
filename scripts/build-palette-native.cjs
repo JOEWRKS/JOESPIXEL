@@ -347,7 +347,12 @@ function buildNative(PNG, source, palette, width, height, background, sampling =
       for(const m of [...detailMerged,...detailRims])for(const q of m.pixels)if(!ownership.mask[q])ownership.mask[q]=1;
       for(const c of detailCores)for(const [x,y] of c.cells)ownership.cells.add(y*width+x);
       const assignedFeatures=[...ownership.cells].map(p=>[p,eyes.image.data.readUInt32BE(p*4)]);
-      const result=owned.joint(PNG,source,eyes.image,palette,outlinePolicy,material,ownership,built.sourceLabels,trace);
+      // Observer-declared overlay objects (spectacles): the figure is laid out from a source whose object
+      // band shows the figure underneath, then the object's own line is drawn on top (source-overlay-objects.cjs).
+      const overlayTools=outlinePolicy.overlayObjects?require('./source-overlay-objects.cjs'):null;
+      const overlayPlan=overlayTools?overlayTools.planOverlayObjects(source,palette,outlinePolicy,material?.plan,width,height):null;
+      const figureSource=overlayPlan?overlayTools.underneathSource(PNG,source,overlayPlan.band,palette,outlinePolicy):source;
+      const result=owned.joint(PNG,figureSource,eyes.image,palette,outlinePolicy,material,ownership,built.sourceLabels,trace);
       // Observer-declared interior line tone. It recolours placed lines only,
       // and the stroke audit below checks the saved pixels against the same
       // decision (expected colours are updated, not skipped).
@@ -357,13 +362,16 @@ function buildNative(PNG, source, palette, width, height, background, sampling =
         result.report.interiorShade={rule:shaded.rule,cells:shaded.cells.length,byMaterial:shaded.byMaterial};
         emit('interior-line-shade',result.image,result.report.interiorShade);
       }
-      // Observer-declared object-coloured lines (a thin coloured object inside one source rectangle).
-      // Same contract as interior tone: placed lines only, audited against the updated expectation.
-      if(outlinePolicy.objectLines){
-        const coloured=require('./object-color-lines.cjs').applyObjectLines(result.image,source,outlinePolicy,material?.plan,palette,ownership.cells,lineCellsForShade(result.report));
-        const tone=new Map(coloured.cells);result.report.expectedColors=result.report.expectedColors.map(([p,c])=>tone.has(p)?[p,tone.get(p)]:[p,c]);
-        result.report.objectLines={rule:coloured.rule,cells:coloured.cells.length,declared:coloured.declared};
-        emit('object-color-lines',result.image,result.report.objectLines);
+      if(overlayPlan){
+        // The figure's exterior contour stays the figure's: an overlay cell touching background is not drawn.
+        const bg=parseInt(outlinePolicy.background.slice(1)+'ff',16),W=width,H=height,img=result.image,silhouette=new Set();
+        for(const o of overlayPlan.objects)for(const p of o.cells){const x=p%W,y=(p-x)/W;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const u=x+dx,v=y+dy;if(u<0||v<0||u>=W||v>=H||img.data.readUInt32BE((v*W+u)*4)===bg)silhouette.add(p);}}
+        const drawn=require('./source-overlay-objects.cjs').drawOverlayObjects(img,overlayPlan,new Set([...ownership.cells,...silhouette,...(built.formReport?.expectedColors??[]).map(([p])=>p)]));
+        const tone=new Map(drawn.cells),rep=result.report;
+        rep.expectedColors=[...rep.expectedColors.filter(([p])=>!tone.has(p)),...drawn.cells];
+        rep.expectedFillColors=rep.expectedFillColors.filter(([p])=>!tone.has(p));rep.protectedColors=(rep.protectedColors??[]).filter(([p])=>!tone.has(p));
+        rep.overlayObjects={rule:drawn.rule,protectedBandPixels:drawn.protectedBandPixels,objects:drawn.objects,silhouetteCells:silhouette.size};
+        emit('overlay-objects',img,rep.overlayObjects);
       }
       requireClaims(result.image,assignedFeatures,'Joint boundary placement');
       requireClaims(result.image,built.formReport?.expectedColors??[],'Joint boundary placement');
