@@ -51,4 +51,17 @@ test('a layout whose observed paths are all omit-subcell keeps its connected pla
  const f=fixture(),l=f.material.plan.lineLayouts[0];l.paths[0].priority='omit-subcell';layout.validate([l],32,32,palette);
  const r=run(f);assert.equal(r.lines.size,0);assert(r.fills.size);assert(r.reports[0].planes[0].route.length>=4);assert.equal(r.reports[0].omitted.length,1);
 });
+test('an open smile thinner than its rows yields the tongue route cells of its lower line, keeping both ends',()=>{
+ const S=32,src=new PNG({width:S,height:S}),obs='Synthetic open smile, not an artwork approval.';
+ const put=(poly,c)=>{for(let y=0;y<S;y++)for(let x=0;x<S;x++){let v=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const[a,b]=poly[i],[e,d]=poly[j];if((b>y+.5)!==(d>y+.5)&&x+.5<(e-a)*(y+.5-b)/(d-b)+a)v=!v;}if(v)src.data.writeUInt32BE(c,(y*S+x)*4);}};
+ put([[0,0],[S,0],[S,S],[0,S]],0xcc9977ff);const teeth=[[6,12],[26,12],[26,15.5],[6,15.5]],tongue=[[8,16],[24,16],[24,19.5],[8,19.5]];put(teeth,0xffffffff);put(tongue,0xcc5566ff);
+ const lower=[[4,9],[7,17],[25,17],[28,9]];for(let x=4;x<=28;x++)src.data.writeUInt32BE(0x222222ff,(9*S+x)*4);
+ for(let i=1;i<lower.length;i++){const[a,b]=lower[i-1],[c,d]=lower[i];for(let t=0;t<=40;t++)src.data.writeUInt32BE(0x222222ff,(Math.round(b+(d-b)*t/40)*S+Math.round(a+(c-a)*t/40))*4);}
+ const l={id:'smile',sourcePolygon:[[2,6],[30,6],[30,19.5],[2,19.5]],observation:obs,paths:[{id:'upper',points:[[4,9],[28,9]],color:'#222222',priority:'required',observation:obs},{id:'lower',points:lower,color:'#222222',priority:'required',observation:obs}],planes:[{id:'teeth',polygon:teeth,axis:[[8,13.5],[24,13.5]],colors:['#FFFFFF'],observation:obs},{id:'tongue',polygon:tongue,axis:[[10,17.5],[22,17.5]],colors:['#CC5566'],observation:obs}]};
+ const r=layout.plan(src,{width:8,height:8},src,{plan:{lineLayouts:[l]},exceptions:new Uint8Array(S*S),fixedCells:new Map()},{cells:new Set(),mask:new Uint8Array(S*S)}),rep=r.reports[0];
+ const low=rep.paths.find(p=>p.id==='lower'),tongueRoute=rep.planes.find(p=>p.id==='tongue').route;
+ assert.deepEqual(low.yieldedToPlanes.sort((a,b)=>a-b),[34,35,36,37]);assert(low.yieldedToPlanes.every(p=>tongueRoute.includes(p)));
+ assert(low.endpoints.every(e=>e.distanceInCells<=.9));assert(rep.paths.find(p=>p.id==='upper').yieldedToPlanes.length===0);
+ for(const p of low.yieldedToPlanes)assert.equal(r.fills.get(p),0xcc5566ff);
+});
 console.log(JSON.stringify({passed:count,scope:'Joint allocation mechanics only; visual inspection remains required.'}));

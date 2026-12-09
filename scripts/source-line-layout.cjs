@@ -56,7 +56,7 @@ function plan(source,base,labels,material,features){
   // The empty allocation carries its own plane routes, so a layout whose observed paths are all
   // omit-subcell still keeps (and checks) its connected planes.
   const emptyRoutes=l.planes.map((p,i)=>planeRoute(p,planeMasks[i],new Set()));need(emptyRoutes.every(Boolean),'connected plane has no route through its observed material: '+l.id);
-  let beam=[{cells:new Set(),cost:0,paths:[],routes:emptyRoutes}];
+  const search=choices=>{let beam=[{cells:new Set(),cost:0,paths:[],routes:emptyRoutes}];
   for(const options of choices){const next=[];for(const state of beam)for(const c of options){
    if(c.ends.some(end=>state.paths.some(p=>p.ends.some(other=>end.key===other.key&&![...end.cells].some(q=>other.cells.has(q))))))continue;
    const cells=new Set([...state.cells,...c.cells]);if([...cells].some(p=>p%w+1<w&&[p+1,p+w,p+w+1].every(q=>cells.has(q))))continue;
@@ -64,13 +64,23 @@ function plan(source,base,labels,material,features){
    // A wide source plane should not survive as only a hairline corridor.
    const loss=planeMasks.reduce((sum,mask)=>sum+[...mask].reduce((s,[p,a])=>s+(cells.has(p)?a*a:0),0),0);
    next.push({cells,cost:state.cost+c.cost,score:state.cost+c.cost+loss*4,paths:[...state.paths,c],routes});
-  }next.sort((a,b)=>a.score-b.score);beam=next.slice(0,256);need(beam.length,'required lines conflict with connected planes in the tested candidates: '+l.id+' (bounded search; not proof that this grid is impossible)');}
-  const chosen=beam[0],planeClaims=new Map();
+  }next.sort((a,b)=>a.score-b.score);beam=next.slice(0,256);if(!beam.length)return null;}return beam[0];};
+  // An enclosed plane thinner than the rows its outline needs (an open smile: upper line, teeth,
+  // tongue and lower line in under two cells) cannot keep every line cell and still be connected.
+  // Only when the full lines fail, a line may yield the cells of each plane's unobstructed route
+  // (each yielded cell costs), keeping its observed endpoints and more than half its cells; the plane's own colour then meets the skin there. The
+  // yielded cells are reported.
+  let chosen=search(choices);
+  if(!chosen){const core=new Set();for(const route of emptyRoutes)for(const p of route)core.add(p);
+   const yielding=choices.map(options=>{const out=[...options];for(const c of options){const cells=new Set([...c.cells].filter(p=>!core.has(p)||c.ends.some(e=>e.cells.has(p))));if(cells.size===c.cells.size||(c.cells.size-cells.size)*2>=c.cells.size)continue;const ends=c.ends.map(e=>({...e,cells:new Set([...e.cells].filter(p=>cells.has(p)))}));if(ends.some(e=>!e.cells.size))continue;out.push({...c,cells,ends,cost:c.cost+(c.cells.size-cells.size),yielded:[...c.cells].filter(p=>!cells.has(p))});}return out;});
+   chosen=search(yielding);}
+  need(chosen,'required lines conflict with connected planes in the tested candidates: '+l.id+' (bounded search; not proof that this grid is impossible)');
+  const planeClaims=new Map();
   chosen.routes.forEach((route,i)=>{for(const p of route){const colors=l.planes[i].colors;if(planeClaims.has(p))need(JSON.stringify(planeClaims.get(p))===JSON.stringify(colors),'different material planes collide');planeClaims.set(p,colors);}});
   for(const p of local){domain.add(p);if(chosen.cells.has(p))continue;let counts=[...votes.get(p)];const allowed=planeClaims.get(p);if(allowed)counts=counts.filter(([c])=>allowed.includes('#'+c.toString(16).slice(0,6).toUpperCase()));
    need(counts.length,'no observed fill sample for selected plane');counts.sort((a,b)=>b[1]-a[1]||a[0]-b[0]);fills.set(p,counts[0][0]);}
   for(const c of chosen.paths)for(const p of c.cells){need(!lines.has(p)||lines.get(p)===c.path.color,'different ink roles collide');lines.set(p,c.path.color);}
-  reports.push({id:l.id,method:'source-line-plane-layout',domain:[...local],paths:chosen.paths.map(c=>({id:c.path.id,cells:[...c.cells],offset:c.offset,endpoints:[c.path.points[0],c.path.points.at(-1)].map(point=>({source:point,featureOverlap:locked.has(Math.floor(point[1]/step)*w+Math.floor(point[0]/step)),distanceInCells:Math.min(...[...c.cells].map(p=>Math.hypot(p%w+.5-point[0]/step,Math.floor(p/w)+.5-point[1]/step)))}))})),planes:l.planes.map((p,i)=>({id:p.id,colors:p.colors,route:chosen.routes[i]})),omitted:l.paths.filter(p=>p.priority==='omit-subcell').map(p=>({id:p.id,observation:p.observation})),observation:l.observation});
+  reports.push({id:l.id,method:'source-line-plane-layout',domain:[...local],paths:chosen.paths.map(c=>({id:c.path.id,cells:[...c.cells],offset:c.offset,yieldedToPlanes:c.yielded??[],endpoints:[c.path.points[0],c.path.points.at(-1)].map(point=>({source:point,featureOverlap:locked.has(Math.floor(point[1]/step)*w+Math.floor(point[0]/step)),distanceInCells:Math.min(...[...c.cells].map(p=>Math.hypot(p%w+.5-point[0]/step,Math.floor(p/w)+.5-point[1]/step)))}))})),planes:l.planes.map((p,i)=>({id:p.id,colors:p.colors,route:chosen.routes[i]})),omitted:l.paths.filter(p=>p.priority==='omit-subcell').map(p=>({id:p.id,observation:p.observation})),observation:l.observation});
  }
  const result={fills,lines,domain,reports};if(material)cache.set(material,{features,labels,width:base.width,result});return result;
 }

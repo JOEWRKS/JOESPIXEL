@@ -230,7 +230,7 @@ node scripts/derive-material-regions.cjs --source S.png --palette P.json --mater
 - 6단계: 실제 native 격자 초안. 7단계는 원안 대비 검수이며 이미지를 수정할 수 없다. 수정은 원인 단계로 돌아가 새 실행으로 한다.
 - 8단계: finalize가 잠긴 PNG 복사·재읽기 후 저장 기록을 만든다. verify가 기록과 실제 파일을 다시 확인한다.
 
-`materialPlan.lineLayouts`는 원안의 `sourcePolygon`, `paths`, `planes`를 받는다. 경로는 `id/points/color/priority/observation`, 면은 `id/polygon/axis/colors/observation`이다. 좌표는 원본 공간이다. `priority`는 `required` 또는 근거가 있는 `omit-subcell`이며, 면의 axis는 몸통에서 끝 방향의 원본 관찰이다. 목적지 칸·색 덧칠 지시는 차단한다. 기존 `surfaces` 영역과 중복할 수 없다. 코드가 머리 가닥을 자동 인식하는 것은 아니므로 이 관찰 입력이 필요한 사실을 보고한다.
+`materialPlan.lineLayouts`는 원안의 `sourcePolygon`, `paths`, `planes`를 받는다. 경로는 `id/points/color/priority/observation`, 면은 `id/polygon/axis/colors/observation`이다. 좌표는 원본 공간이다. `priority`는 `required` 또는 근거가 있는 `omit-subcell`이며, 면의 axis는 몸통에서 끝 방향의 원본 관찰이다. 목적지 칸·색 덧칠 지시는 차단한다. 기존 `surfaces` 영역과 중복할 수 없다. 코드가 머리 가닥을 자동 인식하는 것은 아니므로 이 관찰 입력이 필요한 사실을 보고한다. 선을 모두 지키면 면이 이어지지 않을 때(두 칸 안의 벌린 입: 윗선·치아·혀·아랫선)에 한해, 필수 선은 각 면이 막힘 없이 지날 칸을 양보할 수 있다. 양 끝점과 선 칸의 절반 넘게는 유지하며, 양보한 칸은 `yieldedToPlanes`로 보고한다.
 
 이전 단계 관찰을 뒤에서 새 결과에 맞춰 고쳐 쓰지 않는다. 변경이 필요하면 새 실행 디렉터리를 만든다.
 
