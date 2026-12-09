@@ -153,6 +153,8 @@ node scripts/run-pixel-workflow.cjs verify /absolute/path/new-run
 
 **안쪽 선 색(`interiorShade`, 선택).** `outlinePolicy.interiorShade: [{material, color, observation}]`. 배치된 잉크 칸 중 상하좌우의 잉크 아닌 이웃이 모두 선언된 한 재질이고 8방향 이웃에 배경이 없는 칸은, 그 재질의 선언 색(재질 색 중 하나, 잉크 색 불가)으로 바뀐다. 바깥 윤곽, 서로 다른 재질 사이의 선, 눈·필수 특징 칸은 잉크로 남는다. 머리 가닥처럼 가는 안쪽 선이 많은 면에서, 8px 칸의 1칸 잉크가 바깥 윤곽과 같은 무게가 되어 잡음처럼 보일 때 쓴다. 적용 재질은 관찰자가 고르며 저장 감사도 같은 결정으로 검사한다(`interiorShade` 보고). 원안의 안쪽 선은 결(머리 가닥·주름)이든 구조(주머니 덮개·벨트·솔기)든 굵기가 비슷하다. 재질 전체에 선언하면 구조선도 같이 사라지므로(관리원 셔츠: 주머니 덮개와 벨트 소실), 안쪽 선이 모두 결인 재질에만 쓴다. 두 재질 사이의 선(얼굴 위 머리 가닥)은 바뀌지 않는다.
 
+**물체색 선(`objectLines`, 선택).** `outlinePolicy.objectLines: [{material, color, sourceRegion:[x,y,w,h], observation}]`. 두 잉크선 사이에 2~3px 색이 낀 가는 물체(금테 안경: 잉크·금·잉크)는 합쳐 한 칸 남짓이라, 한 칸에 한 색만 들어가는 격자에서는 잉크만 남고 물체색이 사라진다. 선언한 원본 사각형 안에서만, 배치된 잉크 선 칸 중 원본 블록(사방 반 칸 확장)에 선언 재질 색에 가장 가까운 픽셀이 반 칸 폭 이상 있는 칸이 선언 색(재질 색 중 하나, 잉크 색 불가)으로 바뀐다. 배경에 닿는 칸(바깥 윤곽), 눈·필수 특징 칸, 잉크색 면은 잉크로 남는다. 사각형 밖과 선언 없는 실행은 바뀌지 않는다. 적용 칸은 `objectLines`로 보고하고 저장 감사는 바뀐 기대색으로 검사한다. 재봉사 금테(5차 joint-05): 아랫테·다리 22칸이 금색, 윗테는 눈 칸과 겹쳐 잉크로 남는다. 화풍 결정(그 물체만 외곽선 대신 물체색)이므로 관찰자가 물체별로 선언한다.
+
 **작은 표식(`detailStrokes`, 선택·실험).** `outlinePolicy.detailStrokes: {version: 1, method: "isolated-source-marks", maxCells: 8}`. 기본은 꺼짐이며 `maxCells`(1~32, 생략 시 8)는 표식의 최대 길이(칸)다. 값이 틀리면 중단한다. 입·코·눈썹·작은 눈처럼 다른 잉크와 떨어져 전경 안에 있는 짧은 표식을 원본에서 찾아, 선택(`optional`) `source-path` 선으로 관찰된 `formPolicy` 선과 함께 놓는다. `sampling: source-region-area`와, 관찰된 `formPolicy`가 있으면 그 특징이 모두 `stroke`이고 배치가 `source-path`여야 한다. 첫 번째 `sourceInkRoles` 색만 쓴다.
 
 - 건드리지 않는 것: 한 칸 면적 이상을 둘러싼 닫힌 고리(단추·버클), 선언된 보이는 눈과 관찰된 선의 `sourceRegion` 및 그 둘레 한 칸.

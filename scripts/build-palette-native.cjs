@@ -357,6 +357,14 @@ function buildNative(PNG, source, palette, width, height, background, sampling =
         result.report.interiorShade={rule:shaded.rule,cells:shaded.cells.length,byMaterial:shaded.byMaterial};
         emit('interior-line-shade',result.image,result.report.interiorShade);
       }
+      // Observer-declared object-coloured lines (a thin coloured object inside one source rectangle).
+      // Same contract as interior tone: placed lines only, audited against the updated expectation.
+      if(outlinePolicy.objectLines){
+        const coloured=require('./object-color-lines.cjs').applyObjectLines(result.image,source,outlinePolicy,material?.plan,palette,ownership.cells,lineCellsForShade(result.report));
+        const tone=new Map(coloured.cells);result.report.expectedColors=result.report.expectedColors.map(([p,c])=>tone.has(p)?[p,tone.get(p)]:[p,c]);
+        result.report.objectLines={rule:coloured.rule,cells:coloured.cells.length,declared:coloured.declared};
+        emit('object-color-lines',result.image,result.report.objectLines);
+      }
       requireClaims(result.image,assignedFeatures,'Joint boundary placement');
       requireClaims(result.image,built.formReport?.expectedColors??[],'Joint boundary placement');
       result.report.surfaceAudit=require('./material-surface-layout.cjs').auditMaterialSurfaces(result.image,result.report.surfaceLayout);
