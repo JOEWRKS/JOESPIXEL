@@ -442,9 +442,15 @@ function planObservedCurve(mask,sw,sh,grid,w,h,curve){
   const supported=[...new Set([...mask].filter(p=>p%sw>=r&&p%sw<r+a&&Math.floor(p/sw)>=s&&Math.floor(p/sw)<s+b).map(map))];
   const cells=mark.kind==='endpoint'&&curve.flow!=='smooth'?[...new Set(selected.map(map))]:supported.filter(p=>distanceFrom(p,selected)<=1&&(mark.kind==='endpoint'?capAcross.has(axis?p%w:Math.floor(p/w)):coord(p)===ordinate));
   const across=selected.map(p=>axis?p%sw:Math.floor(p/sw)),minimumRun=mark.kind==='endpoint'?1:Math.ceil((Math.max(...across)-Math.min(...across)+1)/step);
-  if(cells.length<minimumRun)throw Error('Curve turn width exceeds supported grid capacity');return {name:mark.name,kind:mark.kind,cells,sourceSamples:selected,skeletonEndpoint:mark.kind==='endpoint'?samples[0]:null,ordinate,minimumRun,displacements:Object.fromEntries(cells.map(p=>[p,displacement(p)]))};
+  if(cells.length<minimumRun)throw Error('Curve turn width exceeds supported grid capacity');const sourceOrdinate=anchors.reduce((t,p)=>t+sourceCoord(p)+.5,0)/anchors.length;return {name:mark.name,kind:mark.kind,cells,sourceSamples:selected,sourceOrdinate,skeletonEndpoint:mark.kind==='endpoint'?samples[0]:null,ordinate,minimumRun,displacements:Object.fromEntries(cells.map(p=>[p,displacement(p)]))};
  });
- for(let i=1;i<landmarks.length-1;i++){const a=landmarks[i-1].ordinate,b=landmarks[i].ordinate,c=landmarks[i+1].ordinate;if(landmarks[i].kind==='min'?!(b<a&&b<c):!(b>a&&b>c))throw Error('Grid cannot retain ordered curve extrema: '+landmarks[i].name);}
+  // An extremum must stand a whole row/column beyond a neighbour only where the
+ // source does: a side less than one cell deep can round to the same row at
+ // some grid phases (a shallow smile corner 3px above its trough on an 8px
+ // grid). That side may stay level but never turns the wrong way; the level
+ // sides are reported, not hidden.
+ const levelled=[];
+ for(let i=1;i<landmarks.length-1;i++){const m=landmarks[i],sign=m.kind==='min'?-1:1;for(const n of [landmarks[i-1],landmarks[i+1]]){const along=sign*(m.ordinate-n.ordinate),source=sign*(m.sourceOrdinate-n.sourceOrdinate);if(along>0)continue;if(along<0||source<=0||source>=step)throw Error('Grid cannot retain ordered curve extrema: '+m.name);levelled.push({landmark:m.name,neighbour:n.name,sourceDepth:+source.toFixed(1)});}}
  const owner=new Map();for(let i=0;i<landmarks.length;i++)for(const p of landmarks[i].cells){if(owner.has(p))throw Error('Curve landmarks collapse into one grid cell');owner.set(p,i);}
  const coverage=new Map();for(const p of mask){const q=map(p);coverage.set(q,(coverage.get(q)||0)+1);}const nodes=[...coverage.keys()],index=new Map(nodes.map((p,i)=>[p,i])),bits=nodes.map((_,i)=>1n<<BigInt(i)),adj=nodes.map(p=>{const x=p%w,y=Math.floor(p/w),list=[];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!(dx||dy)||x+dx<0||x+dx>=w||y+dy<0||y+dy>=h)continue;const j=index.get((y+dy)*w+x+dx);if(j!==undefined)list.push(j);}return list;}),neighborBits=adj.map(a=>a.reduce((m,i)=>m|bits[i],0n));
  const targets=landmarks.map(m=>new Set(m.cells.map(p=>index.get(p))));if(targets.some(s=>!s.size||s.has(undefined)))throw Error('Curve landmark has no observed pigment coverage');
@@ -483,7 +489,7 @@ function planObservedCurve(mask,sw,sh,grid,w,h,curve){
  }
  if(!result){const error=Error('Observed curve cannot fit its turns and one-dot separation in this grid');error.curvePlan={landmarks,nodes,expanded};throw error;}
  const ordered=result.path.map(i=>nodes[i]),cells=new Set(ordered),sourceTopology=strokeTopology(mask,sw,sh),nativeTopology=strokeTopology(cells,w,h);if(sourceTopology.components!==1||sourceTopology.holes!==0||nativeTopology.components!==1||nativeTopology.holes!==0)throw Error('Observed open curve topology conflicts with source');
- return {cells,footprint:new Set(nodes),paths:[ordered.map(p=>[p%w+.5,Math.floor(p/w)+.5])],sourceTopology,nativeTopology,curve:{method:'joint-ordered-source-extrema',landmarks:landmarks.map(m=>({...m,chosen:ordered.find(p=>m.cells.includes(p))})),orderedCells:ordered,expanded,ignoredSkeletonEndpoints:[...endpoints].filter(p=>!landmarks.some(m=>m.skeletonEndpoint===p||m.sourceSamples.includes(p))).length}};
+ return {cells,footprint:new Set(nodes),paths:[ordered.map(p=>[p%w+.5,Math.floor(p/w)+.5])],sourceTopology,nativeTopology,curve:{method:'joint-ordered-source-extrema',landmarks:landmarks.map(m=>({...m,chosen:ordered.find(p=>m.cells.includes(p))})),orderedCells:ordered,levelledExtrema:levelled,expanded,ignoredSkeletonEndpoints:[...endpoints].filter(p=>!landmarks.some(m=>m.skeletonEndpoint===p||m.sourceSamples.includes(p))).length}};
 }
 function strokeTopology(mask,w,h){
  if(!mask.size)return {components:0,holes:0};

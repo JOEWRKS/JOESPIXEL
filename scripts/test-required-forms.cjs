@@ -148,6 +148,16 @@ test('two bends and a central crest are jointly retained without branches, also 
  }
  const coarse={x:Array.from({length:4},(_,i)=>[i*32,(i+1)*32]),y:Array.from({length:2},(_,i)=>[i*32,(i+1)*32])};assert.throws(()=>planObservedCurve(mask,128,64,coarse,4,2,curve),/cannot|capacity|collapse/i);
 });
+test('a smile side shallower than one cell may round level, reported; a deeper side cannot',()=>{
+ const {planObservedCurve}=require('./raster-source-ink-paths.cjs'),sw=64,sh=32,nw=8,nh=4;
+ const draw=pts=>{const m=new Set();for(let x=0;x<sw;x++)for(let i=1;i<pts.length;i++){const[a,b]=pts[i-1],[c,d]=pts[i];if(x<a||x>c)continue;const y=Math.round(b+(d-b)*(x-a)/(c-a));m.add(y*sw+x);m.add((y+1)*sw+x);break;}return m;};
+ const g={x:Array.from({length:nw},(_,i)=>[i*8,(i+1)*8]),y:Array.from({length:nh},(_,i)=>[i*8,(i+1)*8])};
+ const curve=right=>({version:1,axis:'y',flow:'smooth',observation:'Smile: deep left side, shallow right side.',landmarks:[{name:'left',kind:'endpoint',sourceRegion:[4,9,6,6]},{name:'trough',kind:'max',sourceRegion:[24,17,12,6]},{name:'right',kind:'endpoint',sourceRegion:[52,right-3,8,7]}]});
+ const r=planObservedCurve(draw([[6,11],[30,19],[56,17]]),sw,sh,g,nw,nh,curve(17));
+ assert.deepEqual(r.curve.levelledExtrema.map(v=>[v.landmark,v.neighbour]),[['trough','right']]);assert(r.curve.levelledExtrema[0].sourceDepth<8);
+ const marks=r.curve.landmarks;assert(marks[1].ordinate>marks[0].ordinate);assert.equal(marks[1].ordinate,marks[2].ordinate);
+ assert.throws(()=>planObservedCurve(draw([[6,11],[30,19],[56,22]]),sw,sh,g,nw,nh,curve(22)),/cannot retain ordered curve extrema: trough/,'a side that turns the wrong way still fails');
+});
 test('smooth cap crossing a row does not force an extra endpoint step; explicit corners keep their extent',()=>{
  const {planObservedCurve}=require('./raster-source-ink-paths.cjs'),sw=64,sh=32,nw=16,nh=8,mask=new Set();
  for(let x=8;x<=36;x++){const y=23-Math.round((x-8)/5);mask.add(y*sw+x);mask.add((y+1)*sw+x);}
