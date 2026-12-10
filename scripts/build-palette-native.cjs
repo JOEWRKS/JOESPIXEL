@@ -223,13 +223,20 @@ function refineRegions(PNG, source, native, palette, fit, regions, sourceColors 
   }};
 }
 
+// Cells the interior line tone may recolour: placed stroke paths, never an ink-coloured filled
+// mass or a preserved / immutable cell (their own expectations are audited separately).
+function lineCellsForShade(report) {
+  const keep = new Set([...(report.filledMaterialCells ?? []), ...(report.protectedColors ?? []).map(([p]) => p), ...(report.immutableColors ?? [])]);
+  return new Set((report.pathCells ?? []).filter((p) => !keep.has(p)));
+}
+
 function buildNative(PNG, source, palette, width, height, background, sampling = 'nearest', protection = null, regions = null, structure = null, eyePolicy = null, formPolicy = null, outlinePolicy = null, materialPlan = null, trace = null) {
   const emit=(stage,image,details)=>require('./conversion-trace.cjs').snapshot(PNG,trace,stage,image,details);
   emit('source',source);
   if(eyePolicy)require('./eye-plane-policy.cjs').assertEyePolicy(eyePolicy,palette);
   if(materialPlan && sampling!=='source-region-area')throw Error('Material assignment requires source-region-area; no ignored plan or fallback');
   const material=materialPlan?require('./material-assignment.cjs').compile(PNG,source,palette,width,height,require('./material-assignment.cjs').readPlan(materialPlan),{eyePolicy,formPolicy,outlinePolicy}):null;
-  if((material?.fixedCells.size||material?.plan.surfaces?.length)&&outlinePolicy?.layout!=='joint-source-band')throw Error('Surface and preservation constraints require joint-source-band; no ignored contract');
+  if((material?.fixedCells.size||material?.plan.surfaces?.length||material?.plan.lineLayouts?.length)&&outlinePolicy?.layout!=='joint-source-band')throw Error('Surface and preservation constraints require joint-source-band; no ignored contract');
   const built=buildCandidate(PNG,source,palette,width,height,background,sampling,protection,regions,structure,eyePolicy,material,outlinePolicy?.layout==='joint-source-band');
   const requireClaims=(image,claims,phase)=>{
     const changed=claims.filter(([p,c])=>image.data.readUInt32BE(p*4)!==c);
@@ -238,6 +245,19 @@ function buildNative(PNG, source, palette, width, height, background, sampling =
   built.materialContext=material;
   if(built.sourceLabels)emit('source-color-assignment',built.sourceLabels);
   emit('area-placement',built.image);
+  // Declared detail strokes: isolated small source marks become optional source-path strokes
+  // (scripts/source-detail-strokes.cjs). They join any observed formPolicy features.
+  let detailStrokeReport=null,detailMerged=[],detailCores=[],detailRims=[];
+  if(outlinePolicy?.detailStrokes){
+    const ds=outlinePolicy.detailStrokes;
+    if(ds.version!==1||ds.method!=='isolated-source-marks'||(ds.maxCells!==undefined&&!(ds.maxCells>=1&&ds.maxCells<=32)))throw Error('detailStrokes must be {version:1, method:"isolated-source-marks", maxCells 1-32}');
+    const observed=formPolicy?.features??[],eyeRects=eyePolicy?.visibility==='visible'?(eyePolicy.eyes??[]).map(e=>e.rect):[];
+    const found=require('./source-detail-strokes.cjs').detectDetailStrokes(source,palette,outlinePolicy.sourceInkRoles[0].color,background,source.width/width,{maxCells:ds.maxCells??8,backgroundTolerance:outlinePolicy.backgroundTolerance??12,reserved:[...eyeRects,...observed.filter(o=>o.sourceRegion).map(o=>o.sourceRegion)]});
+    const auto=found.features;
+    detailStrokeReport={found:found.features.length,used:auto.length,skipped:found.skipped.length,released:found.skipped.filter(k=>k.name).map(({name,reason})=>({name,reason})),merged:found.merged.map(({pixels,...m})=>m),features:auto.map(f=>({name:f.name,sourceRegion:f.sourceRegion}))};
+    detailMerged=found.merged;detailRims=found.keptRims;detailCores=found.cores.filter(c=>c.coreOnly||auto.some(f=>f.name===c.name));detailStrokeReport.cores=detailCores;
+    if(auto.length)formPolicy={version:1,placement:'source-path',...(formPolicy??{}),features:[...observed,...auto]};
+  }
   if(formPolicy){
     const sourceStrokeRepair = sampling==='source-region-area' &&
       formPolicy.features?.length && formPolicy.features.every(f=>f.kind==='stroke');
@@ -245,12 +265,40 @@ function buildNative(PNG, source, palette, width, height, background, sampling =
       throw Error('Form allocation requires plain area-vote, or observed strokes after source-region-area, without stacked corrections');
     const grid=require('./eye-plane-policy.cjs').affineEyeGrid(source,built.image,built.fit);
     const forms=require('./raster-observed-details.cjs').allocateRequiredForms(PNG,source,built.image,grid,palette,formPolicy,material);
-    built.image=forms.image;built.formReport=forms.report;
+    built.image=forms.image;built.formReport={...forms.report,detailStrokes:detailStrokeReport};
+    // A detected mark the form step could not place (no path fits its coverage) is released like an
+    // undetected one: its pixels and rim go back to the outline layout. Kept as owned, it vanished (a
+    // nose line). Observed features are never released.
+    if(detailStrokeReport){const placed=new Set(['source-path-and-adjacent-fill','source-connected-profile','one-cell-silhouette-boundary']),autoNames=new Set(detailStrokeReport.features.map(f=>f.name));
+      const unplaced=new Set(forms.report.features.filter(r=>autoNames.has(r.name)&&!placed.has(r.action)).map(r=>r.name));
+      if(unplaced.size){formPolicy={...formPolicy,features:formPolicy.features.filter(f=>!unplaced.has(f.name))};detailRims=detailRims.filter(r=>!unplaced.has(r.name));const freed=detailMerged.filter(m=>unplaced.has(m.keptFor));detailMerged=detailMerged.filter(m=>!unplaced.has(m.keptFor));detailStrokeReport.released.push(...freed.map(m=>({name:m.name,reason:'kept mark released'})));
+        detailStrokeReport.used-=unplaced.size;detailStrokeReport.released.push(...forms.report.features.filter(r=>unplaced.has(r.name)).map(r=>({name:r.name,reason:r.action})));
+        if(!formPolicy.features.length)formPolicy=null;}}
     emit('required-forms',built.image,forms.report);
     if(forms.report.unresolved.length)throw Error('Required source forms unresolved: '+forms.report.unresolved.map(name=>{
       const r=forms.report.features.find(r=>r.name===name);
-      return name+(r?.action?' ('+r.action+(r.edges?' at '+r.edges.join('/')+' edge of sourceRegion; see input-contract contextSamples':'')+')':'');
+      return name+(r?.action?' ('+r.action+(r.edges?' at '+r.edges.join('/')+' edge of sourceRegion; see input-contract contextSamples':'')+(r.reason?': '+r.reason:'')+')':'');
     }).join(', '));
+  }
+  // Cores and dropped marks are placed whether or not any stroke is: a figure whose only mark is an eye
+  // simplified to its dot has no form features, and its source pixels are owned all the same.
+  if(detailStrokeReport){
+    built.formReport??={features:[],unresolved:[],expectedColors:[],detailStrokes:detailStrokeReport};
+    // The solid core of a kept mark (an iris) owns the cell at its centroid, as ink, claimed like the
+    // mark's own path so later stages keep it.
+    for(const c of detailCores)for(const [x,y] of c.cells){const p=y*width+x,v=parseInt(outlinePolicy.sourceInkRoles[0].color.slice(1)+'ff',16);
+      built.image.data.writeUInt32BE(v,p*4);built.formReport.expectedColors=[...(built.formReport.expectedColors??[]).filter(([q])=>q!==p),[p,v]];}
+    // A dropped detail mark leaves no ink: area placement may already have inked its cells (an
+    // iris core). Each such cell not claimed by a placed form takes the most common non-ink palette
+    // colour of its own source pixels outside the mark.
+    if(detailMerged.length){const W=source.width,cw=source.width/width,ch=source.height/height,inkHex=outlinePolicy.sourceInkRoles[0].color,inkV=parseInt(inkHex.slice(1)+'ff',16);
+      const claimed=new Set((built.formReport.expectedColors??[]).map(([p])=>p)),fills=palette.filter(c=>c.hex!==inkHex),dropped=new Set(detailMerged.flatMap(m=>m.pixels));
+      const near=(r,g,b)=>fills.reduce((a,c)=>(r-c.rgb[0])**2+(g-c.rgb[1])**2+(b-c.rgb[2])**2<(r-a.rgb[0])**2+(g-a.rgb[1])**2+(b-a.rgb[2])**2?c:a);
+      const cells=new Set([...dropped].map(q=>Math.floor(Math.floor(q/W)/ch)*width+Math.floor((q%W)/cw)));
+      for(const p of cells){if(claimed.has(p)||built.image.data.readUInt32BE(p*4)!==inkV)continue;const x=p%width,y=Math.floor(p/width),votes=new Map();
+        for(let sy=Math.floor(y*ch);sy<Math.floor((y+1)*ch);sy++)for(let sx=Math.floor(x*cw);sx<Math.floor((x+1)*cw);sx++){const q=sy*W+sx;if(dropped.has(q))continue;const c=near(source.data[q*4],source.data[q*4+1],source.data[q*4+2]).hex;votes.set(c,(votes.get(c)||0)+1);}
+        if(votes.size)built.image.data.writeUInt32BE(parseInt([...votes].sort((a,b)=>b[1]-a[1])[0][0].slice(1)+'ff',16),p*4);}}
+    emit('detail-strokes',built.image,detailStrokeReport);
   }
   // Required forms must be owned by the outline route. joint-source-band takes
   // formPolicy features as ownership and never reads mode; only the legacy
@@ -269,9 +317,17 @@ function buildNative(PNG, source, palette, width, height, background, sampling =
     if(outlinePolicy.layout==='joint-source-band'){
       const owned=require('./raster-owned-stroke-bands.cjs');
       const ownership=require('./eye-plane-policy.cjs').eyeOwnership(source,eyePolicy,width,height);
+      // Constructed eyes may close an open side with a contour cell whose centre lies just
+      // outside the observed polygon. Every cell the eye stage wrote is the eye's; a later
+      // outline pass must not repaint it (the saved eye audit replays the same cells).
+      for(const e of eyes.report.eyes??[])for(const p of e.cells??[])ownership.cells.add(p);
       // Search rectangles locate a feature; only its actual pigment and
       // touched grid cells belong to it. This matches material exceptions.
       // Protection stops the exterior owner, never the stroke's own verification.
+      // Two detected marks may share a cell (two fold lines meeting end to end both stay drawn,
+      // source-detail-strokes.cjs). Both are the same ink, so the shared cell is theirs jointly; any
+      // other overlap (an observed form, an eye) is still a conflict.
+      const autoForm=new Set((detailStrokeReport?.features??[]).map(d=>d.name)),autoCells=new Set(),autoPx=new Set();
       for(const f of formPolicy?.features??[]){
         const [rx,ry,rw,rh]=f.sourceRegion??[];if(!rw)continue;
         const isStroke=require('./raster-observed-details.cjs').sourceStrokeClassifier(f);
@@ -279,15 +335,44 @@ function buildNative(PNG, source, palette, width, height, background, sampling =
         for(let y=ry;y<ry+rh;y++)for(let x=rx;x<rx+rw;x++){
           const q=y*source.width+x;
           if(!isStroke([...source.data.subarray(q*4,q*4+3)]))continue;
-          if(ownership.mask[q])throw Error('Required form and eye source ownership overlap');
+          if(ownership.mask[q]&&!(autoForm.has(f.name)&&autoPx.has(q)))throw Error('Required form and eye source ownership overlap');
           const p=Math.floor(y*height/source.height)*width+Math.floor(x*width/source.width);
-          if(ownership.cells.has(p))throw Error('Required form and another feature compete for one grid cell');
-          ownership.mask[q]=1;formCells.add(p);
+          if(ownership.cells.has(p)&&!(autoForm.has(f.name)&&autoCells.has(p)))throw Error('Required form and another feature compete for one grid cell');
+          ownership.mask[q]=1;formCells.add(p);if(autoForm.has(f.name))autoPx.add(q);
         }
-        for(const p of formCells)ownership.cells.add(p);
+        for(const p of formCells){ownership.cells.add(p);if(autoForm.has(f.name))autoCells.add(p);}
       }
+      // Near marks dropped for a stronger parallel mark: their source pixels are owned, so the joint
+      // layout neither traces them nor recovers them as stand-alone lines.
+      for(const m of [...detailMerged,...detailRims])for(const q of m.pixels)if(!ownership.mask[q])ownership.mask[q]=1;
+      for(const c of detailCores)for(const [x,y] of c.cells)ownership.cells.add(y*width+x);
       const assignedFeatures=[...ownership.cells].map(p=>[p,eyes.image.data.readUInt32BE(p*4)]);
-      const result=owned.joint(PNG,source,eyes.image,palette,outlinePolicy,material,ownership,built.sourceLabels,trace);
+      // Observer-declared overlay objects (spectacles): the figure is laid out from a source whose object
+      // band shows the figure underneath, then the object's own line is drawn on top (source-overlay-objects.cjs).
+      const overlayTools=outlinePolicy.overlayObjects?require('./source-overlay-objects.cjs'):null;
+      const overlayPlan=overlayTools?overlayTools.planOverlayObjects(source,palette,outlinePolicy,material?.plan,width,height):null;
+      const figureSource=overlayPlan?overlayTools.underneathSource(PNG,source,overlayPlan.band,palette,outlinePolicy):source;
+      const result=owned.joint(PNG,figureSource,eyes.image,palette,outlinePolicy,material,ownership,built.sourceLabels,trace);
+      // Observer-declared interior line tone. It recolours placed lines only,
+      // and the stroke audit below checks the saved pixels against the same
+      // decision (expected colours are updated, not skipped).
+      if(outlinePolicy.interiorShade){
+        const shaded=require('./interior-line-shade.cjs').applyInteriorShade(result.image,outlinePolicy,material?.plan,palette,ownership.cells,lineCellsForShade(result.report));
+        const tone=new Map(shaded.cells);result.report.expectedColors=result.report.expectedColors.map(([p,c])=>tone.has(p)?[p,tone.get(p)]:[p,c]);
+        result.report.interiorShade={rule:shaded.rule,cells:shaded.cells.length,byMaterial:shaded.byMaterial};
+        emit('interior-line-shade',result.image,result.report.interiorShade);
+      }
+      if(overlayPlan){
+        // The figure's exterior contour stays the figure's: an overlay cell touching background is not drawn.
+        const bg=parseInt(outlinePolicy.background.slice(1)+'ff',16),W=width,H=height,img=result.image,silhouette=new Set();
+        for(const o of overlayPlan.objects)for(const p of o.cells){const x=p%W,y=(p-x)/W;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const u=x+dx,v=y+dy;if(u<0||v<0||u>=W||v>=H||img.data.readUInt32BE((v*W+u)*4)===bg)silhouette.add(p);}}
+        const drawn=require('./source-overlay-objects.cjs').drawOverlayObjects(img,overlayPlan,new Set([...ownership.cells,...silhouette,...(built.formReport?.expectedColors??[]).map(([p])=>p)]));
+        const tone=new Map(drawn.cells),rep=result.report;
+        rep.expectedColors=[...rep.expectedColors.filter(([p])=>!tone.has(p)),...drawn.cells];
+        rep.expectedFillColors=rep.expectedFillColors.filter(([p])=>!tone.has(p));rep.protectedColors=(rep.protectedColors??[]).filter(([p])=>!tone.has(p));
+        rep.overlayObjects={rule:drawn.rule,protectedBandPixels:drawn.protectedBandPixels,objects:drawn.objects,silhouetteCells:silhouette.size};
+        emit('overlay-objects',img,rep.overlayObjects);
+      }
       requireClaims(result.image,assignedFeatures,'Joint boundary placement');
       requireClaims(result.image,built.formReport?.expectedColors??[],'Joint boundary placement');
       result.report.surfaceAudit=require('./material-surface-layout.cjs').auditMaterialSurfaces(result.image,result.report.surfaceLayout);
@@ -296,7 +381,8 @@ function buildNative(PNG, source, palette, width, height, background, sampling =
       emit('saved-stroke-audit',result.image,result.report.savedWidth);
       owned.requireRenderedStrokeAudit(result.report.savedWidth);
       if(material){
-        const allocations=new Map([...result.report.expectedColors,...result.report.expectedFillColors]);
+        // Form strokes (observed or detected detail marks) are allocated by the form step and claimed above.
+        const allocations=new Map([...result.report.expectedColors,...result.report.expectedFillColors,...(built.formReport?.expectedColors??[])]);
         const audit=require('./material-assignment.cjs').audit(result.image,material,allocations);
         emit('material-audit',result.image,audit);
         if(audit.violations)throw Error('Material ownership overwritten after joint stroke placement: '+JSON.stringify(audit.invalidColors));
@@ -692,7 +778,7 @@ function assertFixedGridPlacement(contract, source) {
   }
   const p=contract.gridPlacement;
   if(!p)return false;
-  const ok=p.mode==='fixed-asset-grid' && contract.sourceAssessment?.representation==='pixel-designed' && !contract.redesign &&
+  const ok=p.mode==='fixed-asset-grid' && ['illustration','pixel-designed'].includes(contract.sourceAssessment?.representation) && !contract.redesign &&
     p.sourceSha256===contract.source?.sha256 && p.cell===contract.scale &&
     JSON.stringify(p.origin)==='[0,0]' && JSON.stringify(p.canvas)===JSON.stringify([source.width,source.height]) &&
     source.width===contract.width*contract.scale && source.height===contract.height*contract.scale &&

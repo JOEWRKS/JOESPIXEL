@@ -68,6 +68,16 @@ test('source partitions keep dark iris pigment out of the lid and pool iris tone
  const base=buildNative(PNG,s,pal,6,6,'#FFFFFF','area-vote').image,g=affineEyeGrid(s,base,{fitWidth:6,fitHeight:6,offsetX:0,offsetY:0});
  assert.equal(base.data.readUInt32BE((2*6+2)*4),0x101010ff);
  const a=applyEyePolicy(PNG,s,base,pal,p,g);assert.notEqual(a.image.data.readUInt32BE((2*6+2)*4),0x101010ff);
+ const witnessed=structuredClone(p);
+ witnessed.eyes[0].roles[0].samplePoints=[[8,11]];
+ witnessed.eyes[0].roles[3].samplePoints=[inside[9]];
+ witnessed.eyes[0].roles[0].verifySampleOwnership=true;
+ witnessed.eyes[0].roles[3].verifySampleOwnership=true;
+ assert.deepEqual(applyEyePolicy(PNG,s,base,pal,witnessed,g).image.data,a.image.data,'semantic sample checks cannot change a valid layout, including equal pigments with different owners');
+ const excluded=structuredClone(witnessed);
+ excluded.eyes[0].baseRoles.push('iris-dark');
+ excluded.eyes[0].partitions[0].roles=['iris'];
+ assert.throws(()=>applyEyePolicy(PNG,s,base,pal,excluded,g),/source sample assigned to another role/,'a source partition cannot silently turn its observed dark sample red');
  assert.equal(a.sourceRoleMap.data.readUInt32BE((inside[9][1]*24+inside[9][0])*4),0x601010ff);
  assert.equal(a.sourceRoleMap.data.readUInt32BE((11*24+8)*4),0x101010ff);
  const own=ep.eyeOwnership(s,p,6,6);for(let q=0;q<36;q++)if(!own.cells.has(q))assert.equal(a.image.data.readUInt32BE(q*4),base.data.readUInt32BE(q*4));
@@ -139,5 +149,129 @@ test('observed oval keeps width and height across subcell phases without changin
   assert.equal(auditEyePolicy(PNG,s,after.image,palette,p,g).status,'PASS');
   const bad=structuredClone(p);bad.eyes[0].roles[0].geometry='stroke';bad.eyes[0].roles[0].width=1;assert.throws(()=>assertEyePolicy(bad,palette),/protected source fill/);
  }
+});
+test('eye fringe consumes assigned skin instead of reclassifying it as a hair highlight',()=>{
+ const pal=parsePalette({colors:['#FFFFFF','#101010','#3080A0','#FFCC99','#FFF0CC']}),s=new PNG({width:8,height:8}),assigned=new PNG({width:8,height:8}),b=new PNG({width:1,height:1});b.data.fill(255);
+ for(let y=0;y<8;y++)for(let x=0;x<8;x++){s.data.set([...(x<3?[48,128,160]:[255,240,204]),255],(y*8+x)*4);assigned.data.writeUInt32BE(0xffcc99ff,(y*8+x)*4);}
+ const owners=new Int16Array(64).fill(0),material={owners,sourceExceptions:new Uint8Array(64),sourceLabels:assigned,plan:{regions:[{material:'skin',colors:['#FFCC99']}]}};
+ const p={version:1,visibility:'visible',placement:'source-partitions',geometryPolicy:'source-stroke-fill',observation:'An eye occupies three source columns; the remaining five are reviewed skin despite their hair-like raw RGB.',eyes:[{name:'fixture',rect:[0,0,8,8],sourcePolygon:[[0,0],[3,0],[3,8],[0,8]],baseRoles:['iris'],reflection:'off',partitions:[{name:'inner',sourcePolygon:[[0,0],[3,0],[3,8],[0,8]],roles:['iris'],observation:'Actual blue columns only.'}],roles:[{name:'iris',family:'iris',geometry:'fill',color:'#3080A0',colors:['#3080A0'],samples:[[48,128,160]],required:false}]}]};
+ const result=applyEyePolicy(PNG,s,b,pal,p,{x:[[0,8]],y:[[0,8]]},material);
+ assert.equal(result.image.data.readUInt32BE(0),0xffcc99ff);
+});
+
+test('partition fringe can remain skin; sample coordinates reject stale RGB and wrong material ownership',()=>{
+ const pal=parsePalette({colors:['#FFFFFF','#101010','#3080A0','#FFCC99']}),s=new PNG({width:8,height:8}),b=new PNG({width:1,height:1});b.data.fill(255);
+ for(let y=0;y<8;y++)for(let x=0;x<8;x++)s.data.set([...(x<3?[48,128,160]:[255,204,153]),255],(y*8+x)*4);
+ const shape=[[0,0],[8,0],[8,8],[0,8]],p={version:1,visibility:'visible',placement:'source-partitions',geometryPolicy:'source-stroke-fill',observation:'Broad iris partition includes a skin-colored antialias fringe.',eyes:[{name:'fixture',rect:[0,0,8,8],sourcePolygon:shape,baseRoles:['skin'],contextRoles:['skin'],reflection:'off',partitions:[{name:'iris',sourcePolygon:shape,roles:['iris'],observation:'Iris envelope includes its real surrounding skin.'}],roles:[
+ {name:'iris',family:'iris',geometry:'fill',color:'#3080A0',colors:['#3080A0'],samples:[[48,128,160]],required:false},
+ {name:'skin',family:'skin',geometry:'fill',color:'#FFCC99',colors:['#FFCC99'],samples:[[255,204,153]],samplePoints:[[5,4]],required:false}]}]};
+ const material={owners:new Int16Array(64).fill(0),sourceExceptions:new Uint8Array(64),sourceLabels:s,plan:{regions:[{material:'skin',colors:['#FFCC99']},{material:'hair',colors:['#FFCC99']}]}},g={x:[[0,8]],y:[[0,8]]};
+ const result=applyEyePolicy(PNG,s,b,pal,p,g,material);assert.equal(result.image.data.readUInt32BE(0),0xffcc99ff);
+ const legacy=structuredClone(p);delete legacy.eyes[0].contextRoles;assert.equal(applyEyePolicy(PNG,s,b,pal,legacy,g,material).image.data.readUInt32BE(0),0x3080a0ff);
+ material.owners[4*8+5]=1;assert.throws(()=>applyEyePolicy(PNG,s,b,pal,p,g,material),/different material owner/);material.owners[4*8+5]=0;
+ const stale=structuredClone(p);stale.eyes[0].roles[1].samples[0][0]=254;assert.throws(()=>applyEyePolicy(PNG,s,b,pal,stale,g,material),/sample changed/);
+ const bad=structuredClone(p);bad.eyes[0].contextRoles=['iris'];assert.throws(()=>assertEyePolicy(bad,pal),/context/);
+});
+test('clipped closed-eye ownership cannot exempt a parallel old rim as unknown context',()=>{
+ const s=new PNG({width:64,height:64});s.data.fill(255);
+ for(let y=0;y<64;y++)for(let x=0;x<64;x++){const r=Math.hypot(x+.5-32,y+.5-32);s.data.writeUInt32BE(r<16?0x3080a0ff:r<24?0x101010ff:0xffffffff,(y*64+x)*4);}
+ const make=radius=>{const poly=Array.from({length:64},(_,i)=>[32+radius*Math.cos(i*Math.PI/32),32+radius*Math.sin(i*Math.PI/32)]);return{version:1,visibility:'visible',placement:'source-partitions',geometryPolicy:'source-stroke-fill',observation:'Full source ring versus an observation that clips its outer cross-section.',eyes:[{name:'round lens',rect:[32-radius,32-radius,radius*2,radius*2],sourcePolygon:poly,reflection:'off',baseRoles:['rim','lens','white'],partitions:[{name:'observed lens',sourcePolygon:poly,roles:['rim','lens','white'],observation:'Source colors only.'}],roles:[
+  {name:'rim',family:'rim',geometry:'stroke',width:1,closed:true,color:'#101010',colors:['#101010'],samples:[[16,16,16]]},
+  {name:'lens',family:'lens',geometry:'fill',color:'#3080A0',colors:['#3080A0'],samples:[[48,128,160]]},
+  {name:'white',family:'white',geometry:'fill',color:'#FFFFFF',colors:['#FFFFFF'],samples:[[255,255,255]],required:false}
+ ]}]};};
+ const b=buildNative(PNG,s,palette,16,16,'#FFFFFF','area-vote').image,g=affineEyeGrid(s,b,{fitWidth:16,fitHeight:16,offsetX:0,offsetY:0});
+ const clipped=make(19),bad=applyEyePolicy(PNG,s,b,palette,clipped,g),badAudit=auditEyePolicy(PNG,s,bad.image,palette,clipped,g);
+ assert.equal(badAudit.status,'FAIL');assert(badAudit.strokes[0].excessInk.length>0,'Unowned dark context must not masquerade as a declared fill');
+ const full=make(26),good=applyEyePolicy(PNG,s,b,palette,full,g);assert.equal(auditEyePolicy(PNG,s,good.image,palette,full,g).status,'PASS');
+ for(let y=5;y<11;y++)for(let x=5;x<11;x++)assert.equal(good.image.data.readUInt32BE((y*16+x)*4),0x3080a0ff,'Interior reallocation must not borrow exterior white');
+ assert.equal(good.image.data.readUInt32BE(0),0xffffffff);
+ const typed=structuredClone(full);typed.eyes[0].roles[0].interiorRoles=['lens'];
+ const typedResult=applyEyePolicy(PNG,s,b,palette,typed,g);assert.equal(auditEyePolicy(PNG,s,typedResult.image,palette,typed,g).status,'PASS');
+ typed.eyes[0].roles[0].interiorRoles=['rim'];assert.throws(()=>assertEyePolicy(typed,palette),/observed non-stroke/);
+});
+test('attached same-pigment mark cannot pull an interior-anchored closed eye away from its face',()=>{
+ const pal=parsePalette({colors:['#FFFFFF','#101010','#3080A0']}),shape=[[0,0],[80,0],[80,80],[0,80]],grid={x:Array.from({length:20},(_,x)=>[x*4,x*4+4]),y:Array.from({length:20},(_,y)=>[y*4,y*4+4])};
+ const p={version:1,visibility:'visible',placement:'source-partitions',geometryPolicy:'source-stroke-fill',observation:'A lens and an attached upper mark share pigment but not geometry.',eyes:[{name:'lens',rect:[0,0,80,80],sourcePolygon:shape,reflection:'off',baseRoles:['rim','lens','white','mark'],contextRoles:['white'],partitions:[{name:'observed lens group',sourcePolygon:shape,roles:['rim','lens','white','mark'],observation:'Source pigment and source-side split.'}],roles:[
+  {name:'rim',family:'rim',geometry:'stroke',width:1,closed:true,anchor:'interior',interiorRoles:['lens'],attachedFill:{role:'mark',sourcePolygon:[[0,0],[80,0],[80,30],[0,30]],observation:'Observed broad attached pigment above lens.'},color:'#101010',colors:['#101010'],samples:[[16,16,16]]},
+  {name:'lens',family:'lens',geometry:'fill',color:'#3080A0',colors:['#3080A0'],samples:[[48,128,160]]},
+  {name:'white',family:'white',geometry:'fill',color:'#FFFFFF',colors:['#FFFFFF'],samples:[[255,255,255]],required:false},
+  {name:'mark',family:'mark',geometry:'fill',color:'#101010',colors:['#101010'],samples:[[16,16,16]],required:false}
+ ]}]};
+ const run=attached=>{const s=new PNG({width:80,height:80});s.data.fill(255);for(let y=0;y<80;y++)for(let x=0;x<80;x++){const radius=Math.hypot(x+.5-40,y+.5-40);s.data.writeUInt32BE(radius<16?0x3080a0ff:radius<24||attached&&x>=20&&x<60&&y>=6&&y<24?0x101010ff:0xffffffff,(y*80+x)*4);}const b=buildNative(PNG,s,pal,20,20,'#FFFFFF','area-vote').image;return {s,b,result:applyEyePolicy(PNG,s,b,pal,p,grid)};};
+ const clean=run(false),attached=run(true),a=clean.result.report.eyes[0],b=attached.result.report.eyes[0];
+ assert.deepEqual(b.geometry.strokes[0].cells,a.geometry.strokes[0].cells,'same enclosed face must get the same rim despite the upper ink mass');
+ assert(b.attachments[0].assignedFillSourcePixels>0);assert(b.roles.find(r=>r.name==='mark').nativeCells>0,'preserve the actual attached mark as fill');
+ assert.equal(b.roles.find(r=>r.name==='lens').nativeCells,a.roles.find(r=>r.name==='lens').nativeCells,'attached mark cannot consume the lens');
+ assert.equal(auditEyePolicy(PNG,attached.s,attached.result.image,pal,p,grid).status,'PASS');
+ assert.equal(attached.result.image.data.readUInt32BE(0),0xffffffff,'outside remains unchanged');
+ const fringe=PNG.sync.read(PNG.sync.write(attached.s));for(let y=0;y<4;y++)for(let x=0;x<4;x++)fringe.data.writeUInt32BE(0x3080a0ff,(y*80+x)*4);
+ const semantic=applyEyePolicy(PNG,fringe,attached.b,pal,p,grid);
+ assert.equal(semantic.image.data.readUInt32BE(0),0xffffffff,'outside the observed closed face, an iris-like tone must use the declared context role');
+ assert.equal(auditEyePolicy(PNG,fringe,semantic.image,pal,p,grid).status,'PASS');
+ assert.deepEqual(semantic.report.eyes[0].geometry.strokes[0].cells,b.geometry.strokes[0].cells,'semantic context allocation cannot move the rim');
+ const partial=structuredClone(p);partial.eyes[0].sourcePolygon=[[0,14],[80,14],[80,80],[0,80]];
+ const edge=applyEyePolicy(PNG,attached.s,attached.b,pal,partial,grid);
+ assert.equal(auditEyePolicy(PNG,attached.s,edge.image,pal,partial,grid).status,'PASS','a partially owned cell must retain explicit source attachment provenance');
+ assert.deepEqual(edge.report.eyes[0].geometry.strokes[0].cells,b.geometry.strokes[0].cells);
+ const bad=structuredClone(p);bad.eyes[0].roles[0].closed=false;assert.throws(()=>assertEyePolicy(bad,pal),/interior anchor/);
+ const wrong=structuredClone(p);wrong.eyes[0].roles[0].attachedFill.role='lens';assert.throws(()=>assertEyePolicy(wrong,pal),/same-pigment fill/);
+ const missing=structuredClone(p);delete missing.eyes[0].roles[0].interiorRoles;assert.throws(()=>assertEyePolicy(missing,pal),/interior anchor/);
+ const remapped=require('./eye-plane-policy.cjs').remapEyePolicy(p,grid);assert.deepEqual(remapped.eyes[0].roles[0].attachedFill.sourcePolygon,[[0,0],[20,0],[20,7.5],[0,7.5]]);assertEyePolicy(remapped,pal);assert.equal(p.eyes[0].roles[0].attachedFill.sourcePolygon[1][0],80,'remap must not mutate source observations');
+ const painted=structuredClone(p);painted.eyes[0].roles[0].attachedFill.nativeCells=[1];assert.throws(()=>assertEyePolicy(painted,pal),/observed same-pigment/);
+});
+test('a pupil straddling a grid edge stays below the planned eyelid rather than replacing it',()=>{
+ const s=new PNG({width:64,height:40});s.data.fill(255);
+ for(let y=8;y<11;y++)for(let x=8;x<48;x++)s.data.writeUInt32BE(0x101010ff,(y*64+x)*4);
+ for(let y=11;y<24;y++)for(let x=8;x<48;x++)s.data.writeUInt32BE(0xcc2020ff,(y*64+x)*4);
+ for(let y=13;y<19;y++)for(let x=24;x<30;x++)if(y!==18||(x!==24&&x!==29))s.data.writeUInt32BE(0x601010ff,(y*64+x)*4);
+ const pal=parsePalette({colors:['#FFFFFF','#101010','#CC2020','#601010']}),shape=[[4,4],[52,4],[52,32],[4,32]],part=(name,rect,roles)=>({name,sourcePolygon:[[rect[0],rect[1]],[rect[2],rect[1]],[rect[2],rect[3]],[rect[0],rect[3]]],roles,observation:'Observed source plane; no native coordinates.'});
+ const p={version:1,visibility:'visible',placement:'source-partitions',geometryPolicy:'source-stroke-fill',observation:'Thin eyelid and pupil just across an 8px quantization edge.',eyes:[{name:'eye',rect:[4,4,48,28],sourcePolygon:shape,reflection:'off',baseRoles:['lid','white'],roles:[
+  {name:'lid',family:'lid',geometry:'stroke',width:1,color:'#101010',colors:['#101010'],samples:[[16,16,16]]},
+  {name:'white',family:'white',geometry:'fill',color:'#FFFFFF',colors:['#FFFFFF'],samples:[[255,255,255]],required:false},
+  {name:'iris',family:'iris',geometry:'fill',color:'#CC2020',colors:['#CC2020'],samples:[[204,32,32]]},
+  {name:'pupil',family:'iris',geometry:'fill',shape:'source-oval',protect:true,color:'#601010',colors:['#601010'],samples:[[96,16,16]]}
+ ],partitions:[part('top',[8,11,48,13],['iris']),part('bottom',[8,19,48,24],['iris']),part('left',[8,13,24,19],['iris']),part('right',[30,13,48,19],['iris']),part('pupil',[24,13,30,19],['iris','pupil'])]}]};
+ const base=buildNative(PNG,s,pal,8,5,'#FFFFFF','area-vote').image,g=affineEyeGrid(s,base,{fitWidth:8,fitHeight:5,offsetX:0,offsetY:0}),a=applyEyePolicy(PNG,s,base,pal,p,g),e=a.report.eyes[0],oval=e.fillShapes[0],lid=new Set(e.geometry.strokes[0].cells);
+ assert.equal(oval.placement,'source-supported-beside-stroke');assert.deepEqual(oval.nativeExtent,[1,1]);
+ assert(oval.centerDisplacementCells>.51&&oval.centerDisplacementCells<1);assert(oval.cells.every(q=>!lid.has(q)));
+ for(const q of lid)assert.equal(a.image.data.readUInt32BE(q*4),0x101010ff);
+ assert.equal(Math.floor(oval.cells[0]/8),2,'pupil remains on the source-supported lower side of the eyelid');
+ const noStroke=structuredClone(p);noStroke.eyes[0].roles[0].geometry='fill';noStroke.eyes[0].roles[0].required=false;delete noStroke.eyes[0].roles[0].width;
+ const ordinary=applyEyePolicy(PNG,s,base,pal,noStroke,g);assert.equal(ordinary.report.eyes[0].fillShapes[0].placement,'nearest-source-center','ordinary unblocked placements keep the previous centroid behavior');
+ assert.equal(auditEyePolicy(PNG,s,a.image,pal,p,g).status,'PASS');
+});
+test('a rounded iris keeps its area below the lid without consuming sclera or growing its pupil',()=>{
+ const s=new PNG({width:64,height:48});s.data.fill(255);
+ for(let y=0;y<48;y++)for(let x=0;x<64;x++)if(((x+.5-28)/9)**2+((y+.5-20)/8)**2<=1)s.data.writeUInt32BE(0xcc2020ff,(y*64+x)*4);
+ for(let y=12;y<15;y++)for(let x=16;x<40;x++)s.data.writeUInt32BE(0x101010ff,(y*64+x)*4);
+ for(let y=18;y<23;y++)for(let x=25;x<30;x++)s.data.writeUInt32BE(0x601010ff,(y*64+x)*4);
+ const pal=parsePalette({colors:['#FFFFFF','#101010','#CC2020','#601010']}),polygon=[[8,8],[48,8],[48,40],[8,40]],roles=[
+  {name:'lid',family:'lid',geometry:'stroke',width:1,color:'#101010',colors:['#101010'],samples:[[16,16,16]]},
+  {name:'sclera',family:'white',geometry:'fill',color:'#FFFFFF',colors:['#FFFFFF'],samples:[[255,255,255]]},
+  {name:'iris',family:'iris',geometry:'fill',shape:'source-family-oval',protect:true,color:'#CC2020',colors:['#CC2020'],samples:[[204,32,32]]},
+  {name:'pupil',family:'iris',geometry:'fill',shape:'source-oval',protect:true,color:'#601010',colors:['#601010'],samples:[[96,16,16]]}
+ ];
+ const p={version:1,visibility:'visible',placement:'source-partitions',geometryPolicy:'source-stroke-fill',observation:'Small source iris crossing a coarse grid row.',eyes:[{name:'eye',rect:[8,8,40,32],sourcePolygon:polygon,reflection:'off',baseRoles:roles.map(r=>r.name),partitions:[{name:'source',sourcePolygon:polygon,roles:roles.map(r=>r.name),observation:'Distinct observed pigments.'}],roles}]};
+ const base=buildNative(PNG,s,pal,8,6,'#FFFFFF','area-vote').image,g=affineEyeGrid(s,base,{fitWidth:8,fitHeight:6,offsetX:0,offsetY:0}),a=applyEyePolicy(PNG,s,base,pal,p,g),eye=a.report.eyes[0],shape=eye.fillShapes.find(r=>r.role==='iris'),pupil=eye.fillShapes.find(r=>r.role==='pupil');
+ assert.deepEqual(shape.nativeExtent,[2,2]);assert.equal(shape.cells.length,4);assert.deepEqual(pupil.nativeExtent,[1,1]);assert(pupil.cells.every(q=>shape.cells.includes(q)));
+ assert(eye.roles.find(r=>r.name==='sclera').nativeCells>0);assert(shape.cells.every(q=>!eye.geometry.strokes[0].cells.includes(q)));
+ const previous=structuredClone(p);delete previous.eyes[0].roles[2].shape;delete previous.eyes[0].roles[2].protect;const old=applyEyePolicy(PNG,s,base,pal,previous,g);
+ assert(old.report.eyes[0].roles.filter(r=>r.family==='iris').reduce((n,r)=>n+r.nativeCells,0)<4,'reproduces iris loss from independent cell majority');
+ assert.equal(auditEyePolicy(PNG,s,a.image,pal,p,g).status,'PASS');assert.equal(a.image.data.readUInt32BE(0),0xffffffff);
+});
+test('an iris partition that lets the lid take dark iris pixels is refused unless a dark iris role receives them',()=>{
+ // Ranger/firefighter: a thick near-black lid over an olive iris with a near-black pupil and rim.
+ // An iris partition listing the lid but no dark iris role gave the pupil and rim to the lid, so a
+ // small eye became a lid band. Coincident pigment (l01: iris = lid colour) and a declared pupil pass.
+ const pal=parsePalette({colors:['#FFFFFF','#1E1C16','#886C3A','#F0E8D8','#D19160']}),box=[[8,8],[40,8],[40,30],[8,30]];
+ const role=(name,family,color)=>({name,family,geometry:'fill',color,colors:[color],samples:[[parseInt(color.slice(1,3),16),parseInt(color.slice(3,5),16),parseInt(color.slice(5,7),16)]]});
+ const eye=(irisRoles,extra=[])=>({version:1,visibility:'visible',placement:'source-partitions',geometryPolicy:'source-stroke-fill',observation:'Small olive eye under a thick lid.',eyes:[{name:'eye',rect:[6,6,36,26],sourcePolygon:box,reflection:'off',baseRoles:['lid','skin'],
+  partitions:[{name:'white',roles:['white','lid'],observation:'White beside the iris.',sourcePolygon:[[8,8],[18,8],[18,30],[8,30]]},{name:'iris',roles:irisRoles,observation:'Iris below the lid band.',sourcePolygon:[[18,8],[40,8],[40,30],[18,30]]}],
+  roles:[role('lid','lid','#1E1C16'),role('white','white','#F0E8D8'),role('iris','iris','#886C3A'),role('skin','skin','#D19160'),...extra]}]});
+ assert.throws(()=>assertEyePolicy(eye(['iris','lid']),pal),/iris partition lets the lid take dark iris pixels/);
+ assert.doesNotThrow(()=>assertEyePolicy(eye(['iris','pupil','lid'],[role('pupil','iris','#1E1C16')]),pal));
+ assert.doesNotThrow(()=>assertEyePolicy(eye(['iris','pupil'],[role('pupil','iris','#1E1C16')]),pal));
+ const same=eye(['iris','lid']);same.eyes[0].roles[2]=role('iris','iris','#1E1C16');assert.doesNotThrow(()=>assertEyePolicy(same,pal));
 });
 console.log(n+' eye policy checks passed');

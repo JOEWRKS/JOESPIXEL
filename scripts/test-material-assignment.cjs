@@ -64,13 +64,13 @@ function ledger(){
  const s={...structuredClone(l.stages[2]),stage:4,name:'material-assignment',input:sourceAsset,output:sourceAsset,checks:Object.fromEntries(g.ASSIGNMENT_CHECKS.map(k=>[k,pass()])),executionOptions:options,assignment:{plan:artifact,map}};
  l.stages.splice(3,0,s);l.stages.forEach((s,i)=>{s.stage=i+1;s.name=g.SEVEN_NAMES[i];});return l;
 }
-test('seven-stage source map is bound to actual executable plan',()=>assert.equal(g.assertProductionStages(ledger(),5).through,7));
-test('six-stage records cannot start new production',()=>assert.throws(()=>g.assertProductionStages(fixtureSixLedger(sourceAsset,paletteAsset,sourceAsset,plan.grid),2),/Seven-stage/));
-test('missing material stage blocks conversion',()=>{const l=ledger();l.stages.splice(3,1);assert.throws(()=>g.assertProductionStages(l,2),/Stage 4/);});
-test('failed material observation cannot hide under parent PASS',()=>{const l=ledger();l.stages[3].checks.ambiguity.status='FAIL';assert.throws(()=>g.assertProductionStages(l,2),/ambiguity/);});
-test('forged source map is rejected',()=>{const l=ledger(),im=PNG.sync.read(fs.readFileSync(map.path));im.data.set([0,0,0,255],0);l.stages[3].assignment.map=asset('forged.png',PNG.sync.write(im));assert.throws(()=>g.assertProductionStages(l,2),/ownership map differs/);});
+test('historical seven-stage source map remains bound to its executable plan',()=>assert.equal(g.assertStages(ledger(),7).through,7));
+test('six-stage records cannot start new production',()=>assert.throws(()=>g.assertProductionStages(fixtureSixLedger(sourceAsset,paletteAsset,sourceAsset,plan.grid),2),/Eight-stage/));
+test('missing material stage blocks historical validation',()=>{const l=ledger();l.stages.splice(3,1);assert.throws(()=>g.assertStages(l,4),/Stage 4/);});
+test('failed material observation cannot hide under parent PASS',()=>{const l=ledger();l.stages[3].checks.ambiguity.status='FAIL';assert.throws(()=>g.assertStages(l,4),/ambiguity/);});
+test('forged source map is rejected',()=>{const l=ledger(),im=PNG.sync.read(fs.readFileSync(map.path));im.data.set([0,0,0,255],0);l.stages[3].assignment.map=asset('forged.png',PNG.sync.write(im));assert.throws(()=>g.assertStages(l,4),/ownership map differs/);});
 test('execution snapshot includes reviewed plan',()=>assert.equal(g.assertExecution(ledger(),'fixed-asset-grid',{width:6,height:6,scale:4,background:'#FFF7E6',materialPlan:artifact,sampling:'source-region-area'}).status,'MATCH'));
-test('overlapping eye and line windows require actual eye shape',()=>{const l=ledger(),o=l.stages[3].executionOptions;l.stages[0].execution.operations.push('eyePolicy','outlinePolicy');o.eyePolicy={eyes:[{rect:[4,4,12,12]}]};o.outlinePolicy={observedStrokes:{roles:[{rect:[8,4,12,12]}]}};assert.throws(()=>g.assertProductionStages(l,2),/actual eye ownership polygon/);});
+test('overlapping eye and line windows require actual eye shape',()=>{const l=ledger(),o=l.stages[3].executionOptions;l.stages[0].execution.operations.push('eyePolicy','outlinePolicy');o.eyePolicy={eyes:[{rect:[4,4,12,12]}]};o.outlinePolicy={observedStrokes:{roles:[{rect:[8,4,12,12]}]}};assert.throws(()=>g.assertStages(l,4),/actual eye ownership polygon/);});
 test('material protection cannot contradict the observed eye shape',()=>{const p=structuredClone(plan),o={...policies,eyePolicy:{eyes:[{rect:[4,4,8,8],sourcePolygon:[[4,4],[12,4],[12,12],[4,12]]}]}};p.boundaryPolicySha256=m.policyHash(o);assert.throws(()=>m.compile(PNG,source,palette,6,6,p,o),/eye and material ownership shapes differ/);});
 test('observed internal strokes reserve ink without exempting surrounding skin from its palette',()=>{
  const im=new PNG({width:48,height:48});for(let p=0;p<48*48;p++)im.data.writeUInt32BE(0xf9e6bfff,p*4);
@@ -150,6 +150,20 @@ test('three tones of a declared majority fill do not lose their cell to minority
  const out=b.buildNative(PNG,im,pal,8,8,'#FFFFFF','source-region-area',null,null,null,eyePolicy,null,outlinePolicy,asset('three-tone-majority.json',JSON.stringify(p)));
  assert(p.regions[0].colors.includes('#'+out.image.data.subarray((3*8+3)*4,(3*8+3)*4+3).toString('hex').toUpperCase()));
  assert.equal(out.outlineReport.savedWidth.status,'PASS');assert.equal(b.inspect(out.image,pal).offPalettePixels,0);
+});
+test('a declared ink fill edge that covers half a cell is that fill, not residual line ink',()=>{
+ // Edge cells of a declared fill hold at most half fill pixels, so they are not majority fill
+ // cells, yet the fill vote or area vote correctly paints them ink (rubber-hose eye notches).
+ const W=64,im=new PNG({width:W,height:W}),pal=b.parsePalette({colors:['#FFFFFF','#432443','#FFCC99']});
+ for(let y=0;y<W;y++)for(let x=0;x<W;x++){const body=x>=8&&x<56&&y>=8&&y<56,rim=body&&(x<12||x>=52||y<12||y>=52),mass=x>=18&&x<30&&y>=18&&y<42;im.data.writeUInt32BE(rim||mass?0x432443ff:body?0xffcc99ff:0xffffffff,(y*W+x)*4);}
+ const eyePolicy={version:1,visibility:'not-visible',observation,eyes:[]};
+ const outlinePolicy={version:1,layout:'joint-source-band',width:1,background:'#FFFFFF',backgroundTolerance:10,sourceStrokeColors:['#432443'],sourceInkRoles:[{name:'ink',kind:'mixed',color:'#432443',observation}]},pol={eyePolicy,formPolicy:null,outlinePolicy};
+ const regions=[{id:'mass',material:'cloth',geometry:'fill',polygon:[[18,18],[30,18],[30,42],[18,42]],colors:['#432443'],baseColor:'#432443',boundaryRoles:[],observation}];
+ const p={version:1,sourcePixelsSha256:hash(im.data),paletteColors:pal.map(c=>c.hex),grid:{native:[16,16],cell:4,canvas:[64,64],origin:[0,0]},boundaryPolicySha256:m.policyHash(pol),observation,unassigned:'preserve-existing-source-regions',regions,protectedFeatures:[],inventory:[{id:'cloth',decision:'assigned',regionIds:['mass'],observation}]};
+ const out=b.buildNative(PNG,im,pal,16,16,'#FFFFFF','source-region-area',null,null,null,eyePolicy,null,outlinePolicy,asset('half-cell-fill-edge.json',JSON.stringify(p)));
+ const r=require('./raster-owned-stroke-bands.cjs'),a=r.auditRenderedStrokeBands(out.image,out.outlineReport);
+ assert.equal(a.residualBandInk,0);assert.equal(a.status,'PASS');
+ assert.equal(out.image.data.readUInt32BE((6*16+4)*4),0x432443ff,'half-covered fill edge stays ink');
 });
 test('source material witnesses reject missing coverage and disconnected planes',()=>{
  const p=structuredClone(plan);p.protectedFeatures=[];p.roleWitnesses=[{material:'skin',points:[[8,8],[16,16]],connected:true,observation:'Two observed points on one source skin plane.'}];

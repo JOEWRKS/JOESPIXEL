@@ -148,6 +148,16 @@ test('two bends and a central crest are jointly retained without branches, also 
  }
  const coarse={x:Array.from({length:4},(_,i)=>[i*32,(i+1)*32]),y:Array.from({length:2},(_,i)=>[i*32,(i+1)*32])};assert.throws(()=>planObservedCurve(mask,128,64,coarse,4,2,curve),/cannot|capacity|collapse/i);
 });
+test('a smile side shallower than one cell may round level, reported; a deeper side cannot',()=>{
+ const {planObservedCurve}=require('./raster-source-ink-paths.cjs'),sw=64,sh=32,nw=8,nh=4;
+ const draw=pts=>{const m=new Set();for(let x=0;x<sw;x++)for(let i=1;i<pts.length;i++){const[a,b]=pts[i-1],[c,d]=pts[i];if(x<a||x>c)continue;const y=Math.round(b+(d-b)*(x-a)/(c-a));m.add(y*sw+x);m.add((y+1)*sw+x);break;}return m;};
+ const g={x:Array.from({length:nw},(_,i)=>[i*8,(i+1)*8]),y:Array.from({length:nh},(_,i)=>[i*8,(i+1)*8])};
+ const curve=right=>({version:1,axis:'y',flow:'smooth',observation:'Smile: deep left side, shallow right side.',landmarks:[{name:'left',kind:'endpoint',sourceRegion:[4,9,6,6]},{name:'trough',kind:'max',sourceRegion:[24,17,12,6]},{name:'right',kind:'endpoint',sourceRegion:[52,right-3,8,7]}]});
+ const r=planObservedCurve(draw([[6,11],[30,19],[56,17]]),sw,sh,g,nw,nh,curve(17));
+ assert.deepEqual(r.curve.levelledExtrema.map(v=>[v.landmark,v.neighbour]),[['trough','right']]);assert(r.curve.levelledExtrema[0].sourceDepth<8);
+ const marks=r.curve.landmarks;assert(marks[1].ordinate>marks[0].ordinate);assert.equal(marks[1].ordinate,marks[2].ordinate);
+ assert.throws(()=>planObservedCurve(draw([[6,11],[30,19],[56,22]]),sw,sh,g,nw,nh,curve(22)),/cannot retain ordered curve extrema: trough/,'a side that turns the wrong way still fails');
+});
 test('smooth cap crossing a row does not force an extra endpoint step; explicit corners keep their extent',()=>{
  const {planObservedCurve}=require('./raster-source-ink-paths.cjs'),sw=64,sh=32,nw=16,nh=8,mask=new Set();
  for(let x=8;x<=36;x++){const y=23-Math.round((x-8)/5);mask.add(y*sw+x);mask.add((y+1)*sw+x);}
@@ -185,5 +195,34 @@ test('a cap farther from its skeleton remains a supported candidate rather than 
  const mask=new Set();rows.forEach((row,y)=>[...row].forEach((v,x)=>{if(v==='#')mask.add((y+10)*64+x+8);}));
  const g={x:Array.from({length:16},(_,i)=>[i*4,i*4+4]),y:Array.from({length:16},(_,i)=>[i*4,i*4+4])},curve={version:1,axis:'y',flow:'smooth',observation:'Gentle seam rises to a short thicker cap.',landmarks:[{name:'left',kind:'endpoint',sourceRegion:[8,18,6,6]},{name:'right',kind:'endpoint',sourceRegion:[20,10,6,7]}]};
  const r=planObservedCurve(mask,64,64,g,16,16,curve);assert.equal(r.curve.orderedCells[0],5*16+2);assert.equal(r.curve.orderedCells.at(-1),3*16+6);assert.equal(r.cells.size,5);assert.deepEqual(r.nativeTopology,{components:1,holes:0});
+});
+test('level seam with alternative cap rows cannot acquire an unobserved central peak',()=>{
+ const {planObservedCurve}=require('./raster-source-ink-paths.cjs'),mask=new Set();
+ // A nearly level source ribbon, with a thicker left cap across a grid row.
+ for(let y=22;y<30;y++)for(let x=y===22?20:19;x<(y<27?49:y===27?43:32);x++)mask.add(y*64+x);
+ const g={x:Array.from({length:8},(_,i)=>[i*8,i*8+8]),y:Array.from({length:8},(_,i)=>[i*8,i*8+8])},curve={version:1,axis:'y',flow:'smooth',observation:'A closed seam has two level end observations and no central extremum.',landmarks:[{name:'left',kind:'endpoint',sourceRegion:[14,18,13,18]},{name:'right',kind:'endpoint',sourceRegion:[42,18,14,16]}]};
+ const r=planObservedCurve(mask,64,64,g,8,8,curve),rows=r.curve.orderedCells.map(p=>Math.floor(p/8));
+ assert.equal(new Set(rows).size,1,'A cap option must not produce a center rise and return');assert.equal(r.cells.size,5);assert.deepEqual(r.nativeTopology,{components:1,holes:0});
+});
+test('explicit compact source detail survives as its occupied cell without changing neighbours',()=>{
+ const source=fill(128,64,skin),base=fill(16,8,skin),pixels=[[18,18],[18,19],[19,19],[19,20],[20,21]];
+ for(const[x,y]of pixels)rect(source,x,y,1,1,ink);
+ const original=Buffer.from(source.data),f={...feature,name:'compact observed mark',priority:'optional',sourceRegion:[14,14,12,12]};
+ const r=allocateRequiredForms(PNG,source,base,grid,palette,{version:1,placement:'source-path',features:[f]});
+ assert.equal(r.report.features[0].action,'source-path-and-adjacent-fill');assert.equal(r.report.features[0].cells,1);
+ for(let q=0;q<128;q++)assert.equal(r.image.data.readUInt32BE(q*4),q===2*16+2?ink:skin);
+ assert(source.data.equals(original));
+ assert(allocateRequiredForms(PNG,source,r.image,grid,palette,{version:1,placement:'source-path',features:[{...f,name:'different subject'}]}).image.data.equals(r.image.data));
+});
+test('compact-detail opt-in does not collapse rings, separate marks or required curves',()=>{
+ const {planSourceStroke,planObservedCurve}=require('./raster-source-ink-paths.cjs');
+ const mark=new Set([18*128+18,19*128+18,19*128+19,20*128+19,21*128+20]);
+ assert.throws(()=>planSourceStroke(mark,128,64,grid,16,8),/cannot fit/);
+ const split=new Set([18*128+18,21*128+21]);
+ assert.throws(()=>planSourceStroke(split,128,64,grid,16,8,{allowCompactMark:true}));
+ const ring=new Set();for(let y=18;y<=22;y++)for(let x=18;x<=22;x++)if(x===18||x===22||y===18||y===22)ring.add(y*128+x);
+ assert.throws(()=>planSourceStroke(ring,128,64,grid,16,8,{allowCompactMark:true,closed:true}));
+ const curve={version:1,axis:'y',flow:'smooth',observation:'Both endpoints occupy the same cell; it cannot represent a required curve.',landmarks:[{name:'start',kind:'endpoint',sourceRegion:[17,17,3,3]},{name:'end',kind:'endpoint',sourceRegion:[19,20,3,3]}]};
+ assert.throws(()=>planObservedCurve(mark,128,64,grid,16,8,curve),/collapse/);
 });
 console.log(count+' required-form tests passed');

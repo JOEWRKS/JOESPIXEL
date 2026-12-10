@@ -1,0 +1,1525 @@
+{
+ "observation": "Face crop of an original review character (x440-600, y104-168 of a 1024x1536 canvas, 8px cells). Eye policy and palette are the ones a Codex run wrote for this character at 128x192; coordinates are shifted into the crop.",
+ "background": "#FCF4DD",
+ "palette": {
+  "colors": [
+   "#FCF4DD",
+   "#232119",
+   "#D29261",
+   "#E0A573",
+   "#AD7147",
+   "#935831",
+   "#694023",
+   "#B69C74",
+   "#C2AA83",
+   "#897451",
+   "#565337",
+   "#686346",
+   "#3C3B25",
+   "#775435",
+   "#91643C",
+   "#553F2A",
+   "#494138",
+   "#352F28",
+   "#CEA259",
+   "#E1B778",
+   "#CDC092",
+   "#E4D7B9",
+   "#B5AD7E",
+   "#978E66",
+   "#8DA49A",
+   "#F1E7D8",
+   "#553F22",
+   "#995F3B"
+  ],
+  "colorCount": 28,
+  "colorGroups": [
+   {
+    "role": "background",
+    "colors": [
+     "#FCF4DD"
+    ]
+   },
+   {
+    "role": "ink",
+    "colors": [
+     "#232119"
+    ]
+   },
+   {
+    "role": "skin",
+    "colors": [
+     "#D29261",
+     "#E0A573",
+     "#AD7147"
+    ]
+   },
+   {
+    "role": "hair",
+    "colors": [
+     "#935831",
+     "#694023"
+    ]
+   },
+   {
+    "role": "shirt",
+    "colors": [
+     "#B69C74",
+     "#C2AA83",
+     "#897451"
+    ]
+   },
+   {
+    "role": "olive",
+    "colors": [
+     "#565337",
+     "#686346",
+     "#3C3B25"
+    ]
+   },
+   {
+    "role": "leather",
+    "colors": [
+     "#775435",
+     "#91643C",
+     "#553F2A"
+    ]
+   },
+   {
+    "role": "sole",
+    "colors": [
+     "#494138",
+     "#352F28"
+    ]
+   },
+   {
+    "role": "gold",
+    "colors": [
+     "#CEA259",
+     "#E1B778"
+    ]
+   },
+   {
+    "role": "map-paper",
+    "colors": [
+     "#CDC092",
+     "#E4D7B9"
+    ]
+   },
+   {
+    "role": "map-land",
+    "colors": [
+     "#B5AD7E",
+     "#978E66"
+    ]
+   },
+   {
+    "role": "map-water",
+    "colors": [
+     "#8DA49A"
+    ]
+   },
+   {
+    "role": "eye-white",
+    "colors": [
+     "#F1E7D8"
+    ]
+   },
+   {
+    "role": "iris",
+    "colors": [
+     "#553F22"
+    ]
+   },
+   {
+    "role": "lip",
+    "colors": [
+     "#995F3B"
+    ]
+   }
+  ],
+  "decision": "Revised before grid testing after source/material-map comparison. Added actual observed flat shades reported as off-palette; skin remains three shades."
+ },
+ "eyePolicy": {
+  "version": 1,
+  "visibility": "visible",
+  "placement": "source-construction",
+  "geometryPolicy": "source-stroke-fill",
+  "observation": "Both eyes observed in original. Iris and central pupil are independent from upper lid. Eyelid ink is locally thick and otherwise subcell-thin; use source fill per small-eye rule. Preserve natural asymmetry and actual neighboring skin, no forced gaps. Compare documented source-construction because partitions erased required iris and observed oval could not fit.",
+  "eyes": [
+   {
+    "name": "image-left",
+    "rect": [
+     31,
+     23,
+     43,
+     25
+    ],
+    "sourcePolygon": [
+     [
+      35,
+      32
+     ],
+     [
+      45,
+      25
+     ],
+     [
+      59,
+      26
+     ],
+     [
+      69,
+      31
+     ],
+     [
+      69,
+      40
+     ],
+     [
+      60,
+      44
+     ],
+     [
+      45,
+      44
+     ],
+     [
+      37,
+      39
+     ]
+    ],
+    "reflection": "if-room",
+    "roles": [
+     {
+      "name": "lid",
+      "color": "#232119",
+      "colors": [
+       "#232119"
+      ],
+      "family": "lid",
+      "geometry": "stroke",
+      "required": true,
+      "samples": [
+       [
+        21,
+        18,
+        14
+       ]
+      ],
+      "samplePoints": [
+       [
+        50,
+        29
+       ]
+      ],
+      "width": 1,
+      "closed": false,
+      "thickness": "source"
+     },
+     {
+      "name": "skin",
+      "color": "#D29261",
+      "colors": [
+       "#D29261"
+      ],
+      "family": "skin",
+      "geometry": "fill",
+      "required": false,
+      "samples": [
+       [
+        212,
+        148,
+        98
+       ]
+      ],
+      "samplePoints": [
+       [
+        35,
+        44
+       ]
+      ]
+     },
+     {
+      "name": "shade",
+      "color": "#AD7147",
+      "colors": [
+       "#AD7147"
+      ],
+      "family": "skin",
+      "geometry": "fill",
+      "required": false,
+      "samples": [
+       [
+        173,
+        113,
+        71
+       ]
+      ],
+      "samplePoints": [
+       [
+        71,
+        32
+       ]
+      ]
+     },
+     {
+      "name": "white",
+      "color": "#F1E7D8",
+      "colors": [
+       "#F1E7D8"
+      ],
+      "family": "white",
+      "geometry": "fill",
+      "required": true,
+      "samples": [
+       [
+        244,
+        231,
+        214
+       ]
+      ],
+      "samplePoints": [
+       [
+        62,
+        38
+       ]
+      ]
+     },
+     {
+      "name": "iris",
+      "color": "#553F22",
+      "colors": [
+       "#553F22"
+      ],
+      "family": "iris",
+      "geometry": "fill",
+      "required": true,
+      "samples": [
+       [
+        155,
+        124,
+        65
+       ]
+      ],
+      "samplePoints": [
+       [
+        53,
+        38
+       ]
+      ]
+     },
+     {
+      "name": "pupil",
+      "color": "#232119",
+      "colors": [
+       "#232119"
+      ],
+      "family": "iris",
+      "geometry": "fill",
+      "required": true,
+      "samples": [
+       [
+        34,
+        32,
+        23
+       ]
+      ],
+      "samplePoints": [
+       [
+        50,
+        35
+       ]
+      ],
+      "protect": true
+     },
+     {
+      "name": "light",
+      "color": "#F1E7D8",
+      "colors": [
+       "#F1E7D8"
+      ],
+      "family": "iris",
+      "geometry": "feature",
+      "required": false,
+      "samples": [
+       [
+        249,
+        246,
+        231
+       ]
+      ],
+      "samplePoints": [
+       [
+        56,
+        41
+       ]
+      ]
+     }
+    ],
+    "baseRoles": [
+     "lid",
+     "skin",
+     "shade",
+     "white"
+    ],
+    "contextRoles": [
+     "skin",
+     "shade",
+     "white"
+    ],
+    "partitions": [
+     {
+      "name": "iris-left",
+      "sourcePolygon": [
+       [
+        45,
+        33
+       ],
+       [
+        48,
+        33
+       ],
+       [
+        48,
+        38
+       ],
+       [
+        45,
+        38
+       ]
+      ],
+      "roles": [
+       "iris",
+       "light"
+      ],
+      "observation": "Left iris ring beside central pupil."
+     },
+     {
+      "name": "iris-right",
+      "sourcePolygon": [
+       [
+        54,
+        33
+       ],
+       [
+        59,
+        33
+       ],
+       [
+        59,
+        38
+       ],
+       [
+        54,
+        38
+       ]
+      ],
+      "roles": [
+       "iris",
+       "light"
+      ],
+      "observation": "Right iris ring beside central pupil."
+     },
+     {
+      "name": "iris-bottom",
+      "sourcePolygon": [
+       [
+        45,
+        38
+       ],
+       [
+        59,
+        38
+       ],
+       [
+        59,
+        43
+       ],
+       [
+        45,
+        43
+       ]
+      ],
+      "roles": [
+       "iris",
+       "light"
+      ],
+      "observation": "Lower iris pigment, distinct from eyelid."
+     },
+     {
+      "name": "pupil-center",
+      "sourcePolygon": [
+       [
+        48,
+        33
+       ],
+       [
+        54,
+        33
+       ],
+       [
+        54,
+        38
+       ],
+       [
+        48,
+        38
+       ]
+      ],
+      "roles": [
+       "pupil",
+       "iris",
+       "light"
+      ],
+      "observation": "Observed central dark pupil; reflection only if room preserves pupil."
+     }
+    ]
+   },
+   {
+    "name": "image-right",
+    "rect": [
+     88,
+     26,
+     31,
+     23
+    ],
+    "sourcePolygon": [
+     [
+      91,
+      36
+     ],
+     [
+      97,
+      29
+     ],
+     [
+      108,
+      29
+     ],
+     [
+      117,
+      33
+     ],
+     [
+      116,
+      42
+     ],
+     [
+      109,
+      47
+     ],
+     [
+      98,
+      46
+     ],
+     [
+      90,
+      41
+     ]
+    ],
+    "reflection": "if-room",
+    "roles": [
+     {
+      "name": "lid",
+      "color": "#232119",
+      "colors": [
+       "#232119"
+      ],
+      "family": "lid",
+      "geometry": "stroke",
+      "required": true,
+      "samples": [
+       [
+        22,
+        23,
+        15
+       ]
+      ],
+      "samplePoints": [
+       [
+        105,
+        32
+       ]
+      ],
+      "width": 1,
+      "closed": false,
+      "thickness": "source"
+     },
+     {
+      "name": "skin",
+      "color": "#D29261",
+      "colors": [
+       "#D29261"
+      ],
+      "family": "skin",
+      "geometry": "fill",
+      "required": false,
+      "samples": [
+       [
+        210,
+        148,
+        97
+       ]
+      ],
+      "samplePoints": [
+       [
+        80,
+        56
+       ]
+      ]
+     },
+     {
+      "name": "shade",
+      "color": "#AD7147",
+      "colors": [
+       "#AD7147"
+      ],
+      "family": "skin",
+      "geometry": "fill",
+      "required": false,
+      "samples": [
+       [
+        173,
+        113,
+        71
+       ]
+      ],
+      "samplePoints": [
+       [
+        71,
+        32
+       ]
+      ]
+     },
+     {
+      "name": "white",
+      "color": "#F1E7D8",
+      "colors": [
+       "#F1E7D8"
+      ],
+      "family": "white",
+      "geometry": "fill",
+      "required": true,
+      "samples": [
+       [
+        241,
+        230,
+        215
+       ]
+      ],
+      "samplePoints": [
+       [
+        111,
+        41
+       ]
+      ]
+     },
+     {
+      "name": "iris",
+      "color": "#553F22",
+      "colors": [
+       "#553F22"
+      ],
+      "family": "iris",
+      "geometry": "fill",
+      "required": true,
+      "samples": [
+       [
+        156,
+        121,
+        75
+       ]
+      ],
+      "samplePoints": [
+       [
+        102,
+        41
+       ]
+      ]
+     },
+     {
+      "name": "pupil",
+      "color": "#232119",
+      "colors": [
+       "#232119"
+      ],
+      "family": "iris",
+      "geometry": "fill",
+      "required": true,
+      "samples": [
+       [
+        28,
+        28,
+        18
+       ]
+      ],
+      "samplePoints": [
+       [
+        102,
+        35
+       ]
+      ],
+      "protect": true
+     },
+     {
+      "name": "light",
+      "color": "#F1E7D8",
+      "colors": [
+       "#F1E7D8"
+      ],
+      "family": "iris",
+      "geometry": "feature",
+      "required": false,
+      "samples": [
+       [
+        249,
+        238,
+        217
+       ]
+      ],
+      "samplePoints": [
+       [
+        108,
+        41
+       ]
+      ]
+     }
+    ],
+    "baseRoles": [
+     "lid",
+     "skin",
+     "shade",
+     "white"
+    ],
+    "contextRoles": [
+     "skin",
+     "shade",
+     "white"
+    ],
+    "partitions": [
+     {
+      "name": "iris-left",
+      "sourcePolygon": [
+       [
+        97,
+        35
+       ],
+       [
+        100,
+        35
+       ],
+       [
+        100,
+        40
+       ],
+       [
+        97,
+        40
+       ]
+      ],
+      "roles": [
+       "iris",
+       "light"
+      ],
+      "observation": "Left iris ring beside central pupil."
+     },
+     {
+      "name": "iris-right",
+      "sourcePolygon": [
+       [
+        104,
+        35
+       ],
+       [
+        108,
+        35
+       ],
+       [
+        108,
+        40
+       ],
+       [
+        104,
+        40
+       ]
+      ],
+      "roles": [
+       "iris",
+       "light"
+      ],
+      "observation": "Right iris ring beside central pupil."
+     },
+     {
+      "name": "iris-bottom",
+      "sourcePolygon": [
+       [
+        97,
+        40
+       ],
+       [
+        108,
+        40
+       ],
+       [
+        108,
+        46
+       ],
+       [
+        97,
+        46
+       ]
+      ],
+      "roles": [
+       "iris",
+       "light"
+      ],
+      "observation": "Lower iris pigment, distinct from eyelid."
+     },
+     {
+      "name": "pupil-center",
+      "sourcePolygon": [
+       [
+        100,
+        35
+       ],
+       [
+        104,
+        35
+       ],
+       [
+        104,
+        40
+       ],
+       [
+        100,
+        40
+       ]
+      ],
+      "roles": [
+       "pupil",
+       "iris",
+       "light"
+      ],
+      "observation": "Observed central dark pupil; reflection only if room preserves pupil."
+     }
+    ]
+   }
+  ]
+ },
+ "second": {
+  "observation": "A later Codex run on the same character: separate dark iris band, 12 px pupil, its own palette.",
+  "background": "#FDF4DD",
+  "palette": {
+   "colors": [
+    "#FDF4DD",
+    "#211C16",
+    "#D39362",
+    "#E3A572",
+    "#A86F45",
+    "#945932",
+    "#6B4124",
+    "#804D29",
+    "#B59B73",
+    "#8B7553",
+    "#555236",
+    "#736B49",
+    "#3D3C28",
+    "#674930",
+    "#715236",
+    "#503825",
+    "#494138",
+    "#D0A45D",
+    "#D6C197",
+    "#E4D5B1",
+    "#C1AE8A",
+    "#B4AD7E",
+    "#948E65",
+    "#8C9E91",
+    "#9C603F",
+    "#F8F4E6",
+    "#805E3F"
+   ],
+   "colorCount": 27
+  },
+  "eyePolicy": {
+   "version": 1,
+   "visibility": "visible",
+   "placement": "source-construction",
+   "geometryPolicy": "source-stroke-fill",
+   "observation": "Both eyes visible. Native grid fixed by user; test whether observed lid, sclera, iris and pupil fit without changing gaze.",
+   "eyes": [
+    {
+     "name": "screen-left",
+     "rect": [
+      33,
+      24,
+      39,
+      24
+     ],
+     "sourcePolygon": [
+      [
+       34,
+       35
+      ],
+      [
+       39,
+       28
+      ],
+      [
+       50,
+       25
+      ],
+      [
+       61,
+       28
+      ],
+      [
+       70,
+       37
+      ],
+      [
+       64,
+       43
+      ],
+      [
+       49,
+       46
+      ],
+      [
+       38,
+       42
+      ]
+     ],
+     "reflection": "if-room",
+     "observation": "Source eye has a thin lid around sclera and a brown iris with a dark central pupil. Iris ring and central pupil are observed separately; small eye lid is a source fill as specified for 1-3-cell eyes. Construction-specific input: observed upper lid is measured as stroke; preserve source thickness. No role is made optional to suppress a failure. Skin is an unprotected surrounding context role, not an eye interior component. Facial skin remains mandatory in material/visual review. Lid, white, iris and pupil remain required. Correction after source-role report: identical white/light samples must not route sclera in peripheral partitions to optional reflections. Peripheral partitions now use white; light is allowed only in the observed central pupil window.",
+     "roles": [
+      {
+       "name": "lid",
+       "color": "#211C16",
+       "colors": [
+        "#211C16"
+       ],
+       "samples": [
+        [
+         33,
+         28,
+         22
+        ]
+       ],
+       "family": "lid",
+       "geometry": "stroke",
+       "required": true,
+       "width": 1,
+       "closed": false,
+       "thickness": "source"
+      },
+      {
+       "name": "white",
+       "color": "#F8F4E6",
+       "colors": [
+        "#F8F4E6"
+       ],
+       "samples": [
+        [
+         248,
+         244,
+         230
+        ]
+       ],
+       "family": "white",
+       "geometry": "fill",
+       "required": true
+      },
+      {
+       "name": "skin",
+       "color": "#D39362",
+       "colors": [
+        "#D39362"
+       ],
+       "samples": [
+        [
+         211,
+         147,
+         98
+        ]
+       ],
+       "family": "skin",
+       "geometry": "fill",
+       "required": false
+      },
+      {
+       "name": "skin-shadow",
+       "color": "#A86F45",
+       "colors": [
+        "#A86F45"
+       ],
+       "samples": [
+        [
+         168,
+         111,
+         69
+        ]
+       ],
+       "family": "skin",
+       "geometry": "fill",
+       "required": false
+      },
+      {
+       "name": "iris",
+       "color": "#805E3F",
+       "colors": [
+        "#805E3F"
+       ],
+       "samples": [
+        [
+         128,
+         94,
+         63
+        ]
+       ],
+       "family": "iris",
+       "geometry": "fill",
+       "required": true
+      },
+      {
+       "name": "iris-dark",
+       "color": "#211C16",
+       "colors": [
+        "#211C16"
+       ],
+       "samples": [
+        [
+         33,
+         28,
+         22
+        ]
+       ],
+       "family": "iris",
+       "geometry": "fill",
+       "required": true
+      },
+      {
+       "name": "pupil",
+       "color": "#211C16",
+       "colors": [
+        "#211C16"
+       ],
+       "samples": [
+        [
+         33,
+         28,
+         22
+        ]
+       ],
+       "family": "iris",
+       "geometry": "fill",
+       "required": true,
+       "protect": true
+      },
+      {
+       "name": "light",
+       "color": "#F8F4E6",
+       "colors": [
+        "#F8F4E6"
+       ],
+       "samples": [
+        [
+         248,
+         244,
+         230
+        ]
+       ],
+       "family": "iris",
+       "geometry": "feature",
+       "required": false
+      }
+     ],
+     "baseRoles": [
+      "lid",
+      "white",
+      "skin",
+      "skin-shadow"
+     ],
+     "contextRoles": [
+      "skin",
+      "skin-shadow",
+      "white"
+     ],
+     "partitions": [
+      {
+       "name": "iris-top",
+       "sourcePolygon": [
+        [
+         44,
+         31
+        ],
+        [
+         59,
+         31
+        ],
+        [
+         59,
+         33
+        ],
+        [
+         44,
+         33
+        ]
+       ],
+       "roles": [
+        "iris",
+        "iris-dark",
+        "white"
+       ],
+       "observation": "Observed iris peripheral pigment excluding central pupil and upper lid band; source-space partition."
+      },
+      {
+       "name": "iris-left",
+       "sourcePolygon": [
+        [
+         44,
+         33
+        ],
+        [
+         48,
+         33
+        ],
+        [
+         48,
+         40
+        ],
+        [
+         44,
+         40
+        ]
+       ],
+       "roles": [
+        "iris",
+        "iris-dark",
+        "white"
+       ],
+       "observation": "Observed iris peripheral pigment excluding central pupil and upper lid band; source-space partition."
+      },
+      {
+       "name": "iris-right",
+       "sourcePolygon": [
+        [
+         54,
+         33
+        ],
+        [
+         59,
+         33
+        ],
+        [
+         59,
+         40
+        ],
+        [
+         54,
+         40
+        ]
+       ],
+       "roles": [
+        "iris",
+        "iris-dark",
+        "white"
+       ],
+       "observation": "Observed iris peripheral pigment excluding central pupil and upper lid band; source-space partition."
+      },
+      {
+       "name": "iris-bottom",
+       "sourcePolygon": [
+        [
+         44,
+         40
+        ],
+        [
+         59,
+         40
+        ],
+        [
+         59,
+         44
+        ],
+        [
+         44,
+         44
+        ]
+       ],
+       "roles": [
+        "iris",
+        "iris-dark",
+        "white"
+       ],
+       "observation": "Observed iris peripheral pigment excluding central pupil and upper lid band; source-space partition."
+      },
+      {
+       "name": "central-pupil",
+       "sourcePolygon": [
+        [
+         48,
+         33
+        ],
+        [
+         54,
+         33
+        ],
+        [
+         54,
+         40
+        ],
+        [
+         48,
+         40
+        ]
+       ],
+       "roles": [
+        "pupil",
+        "iris",
+        "light"
+       ],
+       "observation": "Observed central dark pupil inside iris; reflection is optional and cannot erase pupil."
+      }
+     ]
+    },
+    {
+     "name": "screen-right",
+     "rect": [
+      89,
+      24,
+      33,
+      26
+     ],
+     "sourcePolygon": [
+      [
+       90,
+       36
+      ],
+      [
+       95,
+       29
+      ],
+      [
+       104,
+       27
+      ],
+      [
+       113,
+       30
+      ],
+      [
+       120,
+       37
+      ],
+      [
+       114,
+       45
+      ],
+      [
+       100,
+       47
+      ],
+      [
+       92,
+       42
+      ]
+     ],
+     "reflection": "if-room",
+     "observation": "Source eye has a thin lid around sclera and a brown iris with a dark central pupil. Iris ring and central pupil are observed separately; small eye lid is a source fill as specified for 1-3-cell eyes. Construction-specific input: observed upper lid is measured as stroke; preserve source thickness. No role is made optional to suppress a failure. Skin is an unprotected surrounding context role, not an eye interior component. Facial skin remains mandatory in material/visual review. Lid, white, iris and pupil remain required. Correction after source-role report: identical white/light samples must not route sclera in peripheral partitions to optional reflections. Peripheral partitions now use white; light is allowed only in the observed central pupil window.",
+     "roles": [
+      {
+       "name": "lid",
+       "color": "#211C16",
+       "colors": [
+        "#211C16"
+       ],
+       "samples": [
+        [
+         33,
+         28,
+         22
+        ]
+       ],
+       "family": "lid",
+       "geometry": "stroke",
+       "required": true,
+       "width": 1,
+       "closed": false,
+       "thickness": "source"
+      },
+      {
+       "name": "white",
+       "color": "#F8F4E6",
+       "colors": [
+        "#F8F4E6"
+       ],
+       "samples": [
+        [
+         248,
+         244,
+         230
+        ]
+       ],
+       "family": "white",
+       "geometry": "fill",
+       "required": true
+      },
+      {
+       "name": "skin",
+       "color": "#D39362",
+       "colors": [
+        "#D39362"
+       ],
+       "samples": [
+        [
+         211,
+         147,
+         98
+        ]
+       ],
+       "family": "skin",
+       "geometry": "fill",
+       "required": false
+      },
+      {
+       "name": "skin-shadow",
+       "color": "#A86F45",
+       "colors": [
+        "#A86F45"
+       ],
+       "samples": [
+        [
+         168,
+         111,
+         69
+        ]
+       ],
+       "family": "skin",
+       "geometry": "fill",
+       "required": false
+      },
+      {
+       "name": "iris",
+       "color": "#805E3F",
+       "colors": [
+        "#805E3F"
+       ],
+       "samples": [
+        [
+         128,
+         94,
+         63
+        ]
+       ],
+       "family": "iris",
+       "geometry": "fill",
+       "required": true
+      },
+      {
+       "name": "iris-dark",
+       "color": "#211C16",
+       "colors": [
+        "#211C16"
+       ],
+       "samples": [
+        [
+         33,
+         28,
+         22
+        ]
+       ],
+       "family": "iris",
+       "geometry": "fill",
+       "required": true
+      },
+      {
+       "name": "pupil",
+       "color": "#211C16",
+       "colors": [
+        "#211C16"
+       ],
+       "samples": [
+        [
+         33,
+         28,
+         22
+        ]
+       ],
+       "family": "iris",
+       "geometry": "fill",
+       "required": true,
+       "protect": true
+      },
+      {
+       "name": "light",
+       "color": "#F8F4E6",
+       "colors": [
+        "#F8F4E6"
+       ],
+       "samples": [
+        [
+         248,
+         244,
+         230
+        ]
+       ],
+       "family": "iris",
+       "geometry": "feature",
+       "required": false
+      }
+     ],
+     "baseRoles": [
+      "lid",
+      "white",
+      "skin",
+      "skin-shadow"
+     ],
+     "contextRoles": [
+      "skin",
+      "skin-shadow",
+      "white"
+     ],
+     "partitions": [
+      {
+       "name": "iris-top",
+       "sourcePolygon": [
+        [
+         98,
+         33
+        ],
+        [
+         111,
+         33
+        ],
+        [
+         111,
+         35
+        ],
+        [
+         98,
+         35
+        ]
+       ],
+       "roles": [
+        "iris",
+        "iris-dark",
+        "white"
+       ],
+       "observation": "Observed iris peripheral pigment excluding central pupil and upper lid band; source-space partition."
+      },
+      {
+       "name": "iris-left",
+       "sourcePolygon": [
+        [
+         98,
+         35
+        ],
+        [
+         102,
+         35
+        ],
+        [
+         102,
+         42
+        ],
+        [
+         98,
+         42
+        ]
+       ],
+       "roles": [
+        "iris",
+        "iris-dark",
+        "white"
+       ],
+       "observation": "Observed iris peripheral pigment excluding central pupil and upper lid band; source-space partition."
+      },
+      {
+       "name": "iris-right",
+       "sourcePolygon": [
+        [
+         107,
+         35
+        ],
+        [
+         111,
+         35
+        ],
+        [
+         111,
+         42
+        ],
+        [
+         107,
+         42
+        ]
+       ],
+       "roles": [
+        "iris",
+        "iris-dark",
+        "white"
+       ],
+       "observation": "Observed iris peripheral pigment excluding central pupil and upper lid band; source-space partition."
+      },
+      {
+       "name": "iris-bottom",
+       "sourcePolygon": [
+        [
+         98,
+         42
+        ],
+        [
+         111,
+         42
+        ],
+        [
+         111,
+         46
+        ],
+        [
+         98,
+         46
+        ]
+       ],
+       "roles": [
+        "iris",
+        "iris-dark",
+        "white"
+       ],
+       "observation": "Observed iris peripheral pigment excluding central pupil and upper lid band; source-space partition."
+      },
+      {
+       "name": "central-pupil",
+       "sourcePolygon": [
+        [
+         102,
+         35
+        ],
+        [
+         107,
+         35
+        ],
+        [
+         107,
+         42
+        ],
+        [
+         102,
+         42
+        ]
+       ],
+       "roles": [
+        "pupil",
+        "iris",
+        "light"
+       ],
+       "observation": "Observed central dark pupil inside iris; reflection is optional and cannot erase pupil."
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

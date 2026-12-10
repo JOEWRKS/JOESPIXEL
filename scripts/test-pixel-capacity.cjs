@@ -48,10 +48,16 @@ if(require.main===module){
  test('six stages permit records without automatic visual truth',()=>assert.equal(historical(make(),5).visualTruth,'NOT_AUTOMATICALLY_DETERMINED'));
  test('stage one can leave pixel size undecided',()=>assert.equal(historical(make(),1).next,2));
  test('capacity can finish before design',()=>assert.equal(historical(make(), 'capacity').next,3));
- test('legacy production is blocked',()=>assert.throws(()=>gate.assertProductionStages({version:1},2),/Seven-stage/));
+ test('legacy production is blocked',()=>assert.throws(()=>gate.assertProductionStages({version:1},2),/Eight-stage/));
  test('missing capacity cannot be skipped',()=>{const l=make();l.stages.splice(1,1);assert.throws(()=>historical(l,2),/Stage 2/);});
  const reject=(name,mutate,pattern)=>test(name,()=>{const l=make();mutate(l);assert.throws(()=>historical(l,5),pattern);});
  reject('one grid is not a comparison',l=>l.stages[1].selection.candidates.pop(),/at least two/);
+ test('explicit fixed size tests capacity without manufacturing an alternative',()=>{const l=make();l.stages[0].execution.fixedGridUserRequest='User explicitly requires 3px';l.stages[1].selection.mode='user-fixed';l.stages[1].selection.candidates.pop();assert.equal(historical(l,2).status,'PASS');});
+ reject('fixed size without user evidence is blocked',l=>{l.stages[1].selection.mode='user-fixed';l.stages[1].selection.candidates.pop();},/explicit user grid/);
+ test('unspecified size compares candidates without an invented user request',()=>{const l=make();delete l.stages[0].execution.fixedGridUserRequest;l.stages[0].execution.sizeRequest='unspecified';assert.equal(historical(l,2).status,'PASS');});
+ reject('unspecified size cannot claim a user-fixed grid',l=>{delete l.stages[0].execution.fixedGridUserRequest;l.stages[0].execution.sizeRequest='unspecified';l.stages[1].selection.mode='user-fixed';l.stages[1].selection.candidates.pop();},/explicit user grid|unspecified size must compare/);
+ reject('unspecified size cannot accompany a user request',l=>{l.stages[0].execution.fixedGridUserRequest='User requires 3px';l.stages[0].execution.sizeRequest='unspecified';},/sizeRequest may only/);
+ reject('fixed size cannot hide failed boundary capacity',l=>{l.stages[0].execution.fixedGridUserRequest='User requires 3px';l.stages[1].selection.mode='user-fixed';l.stages[1].selection.candidates.pop();l.stages[1].selection.candidates[0].boundaries[0].continuity.status='FAIL';},/unresolved boundary/);
  reject('a failed selected candidate blocks work',l=>l.stages[1].selection.candidates[0].status='FAIL',/selected grid/);
  reject('coverage failure cannot hide in PASS',l=>l.stages[1].selection.candidates[0].boundaries[0].coverage.status='FAIL',/unresolved boundary/);
  reject('lost feature capacity cannot hide in PASS',l=>l.stages[1].selection.candidates[0].checks.requiredForms.status='FAIL',/unresolved capacity/);
@@ -77,7 +83,7 @@ if(require.main===module){
   const l=make();l.stages=l.stages.slice(0,3);l.stages[1].status='FAIL';
   const cp=path.join(dir,'contract.json'),jp=path.join(dir,'job.json'),out=path.join(dir,'forbidden-output');
   fs.writeFileSync(cp,JSON.stringify({source,palette,width:4,height:4,scale:3,stageChecks:l}));fs.writeFileSync(jp,JSON.stringify({contract:cp}));
-  assert.throws(()=>require('./run-pixel-workflow.cjs').prepare(jp,out,PNG),/Seven-stage/);assert(!fs.existsSync(out));
+  assert.throws(()=>require('./run-pixel-workflow.cjs').prepare(jp,out,PNG),/Eight-stage/);assert(!fs.existsSync(out));
  });
  console.log(JSON.stringify({passed,scope:'Synthetic records, actual PNG consistency and entry blocking only; no artwork visual approval',directory:dir}));
 }
