@@ -247,3 +247,18 @@ Evidence locations (all under `D:/JOEWRKS/.claude-worktrees/_data/`):
 - Round 8: runs `2026-12-10-px-runs8/`, verdicts `2026-12-10-px-judge8/`
 - Round 9: runs `2026-12-10-px-runs9/` (stopped copies `r*.out-stopped-1211/`), verdicts `2026-12-12-px-judge9/`
 - The verdict keys were in a session temp folder. Rule: main = r1, branch = r2. `j2` is the board with X and Y swapped.
+
+## English translation check (2026-12-13)
+
+All docs were translated from Korean to English (commit d562841). SKILL.md gained one line: report to the user in the language the user writes in. Code, tests and the rapi-fringe replay are unchanged (22/22, `differentFromExpected` 0). Runs prepared before this commit stop at `lock`/`finalize` with "code changed", because `run-pixel-workflow.cjs` fingerprints SKILL.md, workflow.md and input-contract.md.
+
+Behavior A/B: same Korean PROMPT.md and round-9 inputs (hacker, gardener, tailor, merchant) on three Claude arms: r1 Korean main c7e1d0f, r1b a second Korean run (noise control), r2 English d562841. Two blind judges saw 8 mixed pairs (4 r1-vs-r2, 4 r1-vs-r1b); `j2` had X/Y swapped.
+
+| Comparison | Overall verdicts (2 judges × 4 images) |
+| --- | --- |
+| r1 Korean vs r2 English | Korean 5, English 3 (Korean won tailor and merchant, English won gardener, hacker split) |
+| r1 Korean vs r1b Korean | r1 3, r1b 5 |
+
+The English gap is the same size as two runs of the identical Korean skill, so no language effect is detectable at this sample size. Confidence was mostly 1–2. All three arms stopped incomplete on all 4 images and showed the latest line-placed `prepare` output, as the skill requires. The English arm wrote its report in Korean. Not tested: Codex as the runner.
+
+Evidence: runs `2026-12-13-px-runs-en/`, verdicts and key `2026-12-13-px-judge-en/` (`pair-key.json` is the unswapped `j1` board).
