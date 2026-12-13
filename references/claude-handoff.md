@@ -259,6 +259,33 @@ Behavior A/B: same Korean PROMPT.md and round-9 inputs (hacker, gardener, tailor
 | r1 Korean vs r2 English | Korean 5, English 3 (Korean won tailor and merchant, English won gardener, hacker split) |
 | r1 Korean vs r1b Korean | r1 3, r1b 5 |
 
-The English gap is the same size as two runs of the identical Korean skill, so no language effect is detectable at this sample size. Confidence was mostly 1–2. All three arms stopped incomplete on all 4 images and showed the latest line-placed `prepare` output, as the skill requires. The English arm wrote its report in Korean. Not tested: Codex as the runner.
+The English gap is the same size as two runs of the identical Korean skill, so no language effect is detectable at this sample size. Confidence was mostly 1–2. All three arms stopped incomplete on all 4 images and showed the latest line-placed `prepare` output, as the skill requires. The English arm wrote its report in Korean.
 
 Evidence: runs `2026-12-13-px-runs-en/`, verdicts and key `2026-12-13-px-judge-en/` (`pair-key.json` is the unswapped `j1` board).
+
+### Codex runner check
+
+Eight Codex CLI 0.177.4 arms, `gpt-6.3-astra`, reasoning `high` (the user's default): k1–k4 Korean c7e1d0f, e1–e4 English d562841. They used the same Korean PROMPT.md and round-9 inputs and ran two at a time, pairing k*i* with e*i*. CLI 0.174 rejected `gpt-6.3-astra` on the ChatGPT account, so use 0.177+.
+
+Procedure (all 8 arms, 32 images): every image stopped at `GRID_DRAFT_AWAITING_REVIEW` after its shape review failed. None reached lock. Every `final.png` was byte-identical to a skill `candidate.native.png`. There were 0 `manualOutputEdits` and no writes outside the arm. Reports and review text were Korean in both arms. Continuous measures showed no language difference. Exact permutation test over all 70 Korean/English labelings, unit = run:
+
+| Measure | Korean mean | English mean | p |
+| --- | --- | --- | --- |
+| Minutes | 29.5 | 26.8 | 0.34 |
+| Commands | 109 | 89 | 0.46 |
+| Output tokens | 36,700 | 32,650 | 0.14 |
+| `prepare` runs (4 images) | 12.5 | 13.0 | 0.89 |
+| Colors per image | 33.4 | 32.8 | 0.74 |
+
+Blind ranking: per image, the 8 outputs were shuffled differently for each judge. Four judges ranked them 1–8 overall and for the face only: two Claude subagents, Codex `gpt-6.3-astra` and Codex `gpt-6.2-sol`. The Codex judges ran in isolated copies without keys.
+
+| Ranking | Korean mean rank | English mean rank | p |
+| --- | --- | --- | --- |
+| Overall | 4.59 | 4.41 | 0.86 |
+| Face | 4.46 | 4.55 | 0.91 |
+
+No single judge reached p < 0.17. The judges did agree with each other (Kendall's W 0.34–0.79 per image, pairwise Spearman 0.27–0.68), so they were seeing real differences. Those differences sat between runs, not between languages. Mean overall rank of the Korean runs alone spread from 3.06 (k3) to 6.81 (k1). The English runs fell inside that spread (3.50–5.25).
+
+Limit: with 4 runs per arm the test can reach p < 0.05 only if all four runs of one language rank above all four of the other. Small effects stay undetectable. The observed gap was 0.18 rank, against a 3.75-rank spread between runs of the same Korean skill.
+
+Evidence: runs and `metrics.json` in `2026-12-13-px-runs-cx/`. Boards, results, keys, `analysis.json` and the scripts are in `2026-12-13-px-judge-cx/`.
