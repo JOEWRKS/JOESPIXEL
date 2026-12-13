@@ -4,7 +4,7 @@
 
 ## 현재 기준
 
-- 저장소: `JOEWRKS/JOESPIXEL`, 브랜치: `codex/single-grid-revision-20261119`.
+- 저장소: `JOEWRKS/JOESPIXEL`, 브랜치: `main` (8단계 개정판은 PR #2로 병합, 옛 `codex/single-grid-revision-20261119`는 2026-12-13 삭제).
 - 버전: `2.26.0-eight-stage.1`. 직전 커밋: `e43bb11`.
 - 이 문서를 추가한 커밋이 인수인계 기준이다. `git log -1`로 확인한다. main 병합과 설치본 교체를 의미하지 않는다.
 - 원안 1024×1536 → native 128×192 → 정수 8배. 기존 40색 팔레트 중 실제 사용 32색.
