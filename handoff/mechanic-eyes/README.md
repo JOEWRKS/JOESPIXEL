@@ -1,10 +1,10 @@
-# mechanic-eyes — 실제 생성 원안의 얼굴 축약본
+# mechanic-eyes — face crop of an actual generated concept image
 
-원안: 오리지널 검수용 캐릭터(Higgsfield `gpt_image_2_6`, 2026-11-20). 1360×2048로 생성해 1024×1536 캔버스에 맞췄다(0.75 면적 축소, 좌우 2px 여백). `face.png`는 그 캔버스의 x384–576, y128–256(8px 칸 정렬)이다.
+Concept image: an original review character (Higgsfield `gpt_image_2_6`, 2026-11-20). Generated at 1360×2048 and fitted to a 1024×1536 canvas (0.75 area reduction, 2px margins left and right). `face.png` is x384–576, y128–256 of that canvas (aligned to 8px cells).
 
-`case.json`의 두 눈 입력:
+The two eye inputs in `case.json`:
 
-- `rimInBase`: 홍채 전체를 한 partition으로 두어 잉크 테두리가 눈꺼풀 base 역할에 남는 입력. 77e9247에서는 왼쪽 눈이 검은 덩어리로 배치됐다. 현재 코드는 `erased an observed plane`으로 중단한다.
-- `rimInRing`: 테두리를 홍채 고리 조각에, 동공을 중앙 조각에 둔 입력. 모든 관찰 면이 남는다.
+- `rimInBase`: an input that puts the whole iris in one partition, so the ink rim stays in the eyelid base role. At 77e9247 the left eye was placed as a black mass. The current code stops with `erased an observed plane`.
+- `rimInRing`: an input that puts the rim in the iris ring piece and the pupil in the center piece. All observed planes remain.
 
-`scripts/test-eye-hardening.cjs`가 이 축약본을 사용한다. 관찰 좌표는 이 원안 전용이며 공용 코드의 분기가 아니다.
+`scripts/test-eye-hardening.cjs` uses this crop. The observation coordinates are specific to this concept image and are not a branch in the shared code.
