@@ -7,69 +7,69 @@ metadata:
 
 # JOESPIXEL
 
-작업 전 [제작 절차](references/workflow.md)를 읽고, 실행 파일을 만들 때 [입력 계약](references/input-contract.md)을 확인한다.
+Before starting work, read the [production procedure](references/workflow.md); when building an execution file, check the [input contract](references/input-contract.md).
 
-## 제1규칙 — 결함을 합리화하여 승인하지 않는다
+## Rule 1 — Do not rationalize a defect into approval
 
-**필수 형태의 손상이 보이면 `FAIL`, 충족 여부를 판단할 근거가 부족하면 `UNVERIFIED`다. 통과 근거보다 반대 증거를 먼저 확인하며, 다른 검사의 성공으로 이를 상쇄하지 않는다.**
+**If damage to a required form is visible, the verdict is `FAIL`; if the evidence for judging whether a requirement is met is insufficient, it is `UNVERIFIED`. Check counter-evidence before evidence for passing, and do not offset it with the success of other checks.**
 
-- 결과를 보기 전에 사용자 조건과 원본에서 **유지할 형태·관계, 생략 가능한 디테일, 실패 조건**을 정한다. 결과에 맞춰 기준을 낮추거나 사후에 생략 허용 범위를 넓히지 않는다.
-- 기술 규격, 원본 대비 형태 충실도, 저장 무변경을 따로 판단한다. 색이 존재함은 형태 보존이 아니고, 변경 0은 품질 증명이 아니다. 전체 승인에는 모든 필수 항목의 통과가 필요하다.
-- 눈·손·외곽선은 부품의 존재뿐 아니라 **크기·비율·위치·연결·틈과 서로의 관계**를 비교한다. 가려진 팔다리는 어깨/골반에서 관절·손발까지 이어지는 면과 앞뒤 관계를 비교한다. 한 부위 성공, 평균 점수, 전신에서 덜 보임으로 국소 결함을 덮지 않는다. 원본의 의도된 비대칭을 강제 대칭으로 바꾸지도 않는다.
-- ‘픽셀이라 어쩔 수 없음’, ‘읽히기는 함’, ‘허용 가능한 단순화’는 승인 근거가 아니다. 사전에 생략 대상으로 정한 디테일도 필수 형태·표정·시선·잡는 관계를 바꾸면 실패다.
-- 실제 원안·격자 초안·저장 PNG를 대응하는 위치와 동일한 표시 배율로 비교한다. 전체와 확대 부위를 모두 본다. 생성 원안이 달라졌으면 이전 용량 시험이나 다른 캐릭터의 성공을 새 원안의 형태 통과 근거로 재사용하지 않는다.
-- 각 필수 항목에 **관찰한 차이 → 적용 기준 → 판정 이유 → 해당 비교 증거**를 따로 기록한다. 수치나 같은 PASS 문장을 여러 항목에 복사해 독립 검수처럼 만들지 않는다. 점수·허용 오차도 결과에 맞춰 사후 조정하지 않는다.
-- 시각 손상과 자동 PASS가 충돌하면 해당 시각 항목은 FAIL이다. 최초 손실 단계와 복합 원인을 확인하여 수정·재검증한다. 필수 손상이 남은 초안을 보호·잠금·납품하지 않는다.
-- 작업 시간·토큰·반복 횟수·이전 완료 보고는 승인 기준이 아니다. 이미 통과시킨 결과에서 결함이 확인되면 판정을 철회하고, 이전 기록을 덮어쓰지 않은 정정 기록을 남긴다. 수정 결과와 영향받는 인접 부위를 다시 확인하기 전에는 재승인하지 않는다.
+- Before looking at the result, define from the user's conditions and the source the **forms and relations to keep, the details that may be omitted, and the failure conditions**. Do not lower the criteria to fit the result or widen the allowed omissions after the fact.
+- Judge technical specification, form fidelity to the source, and whether saving changed nothing, separately. The presence of a color is not form preservation, and zero changes is not proof of quality. Overall approval requires every required item to pass.
+- For eyes, hands and outlines, compare not only the presence of the parts but their **size, proportion, position, connection, gaps and relations to one another**. For occluded limbs, compare the planes running from the shoulder/pelvis to the joints and hands/feet, and their front-back order. Do not cover a local defect with success in one area, an average score, or its being less visible at full-body view. Do not turn the source's intended asymmetry into forced symmetry either.
+- ‘It's pixel art, so it can't be helped’, ‘it still reads’ and ‘acceptable simplification’ are not grounds for approval. Even a detail designated in advance for omission is a failure if it changes a required form, expression, gaze or grip relation.
+- Compare the actual concept image, grid draft and saved PNG at corresponding positions and at the same display scale. Look at both the whole and the enlarged areas. If the generated concept image has changed, do not reuse an earlier capacity test or another character's success as evidence that the new concept image's form passes.
+- For each required item, record separately **observed difference → applied criterion → reason for the verdict → corresponding comparison evidence**. Do not copy numbers or the same PASS sentence across several items to make them look like independent review. Do not adjust scores or tolerances after the fact to fit the result either.
+- If visual damage conflicts with an automatic PASS, that visual item is FAIL. Identify the first-loss stage and compound causes, then fix and re-verify. Do not protect, lock or deliver a draft in which required damage remains.
+- Work time, tokens, iteration count and previous completion reports are not approval criteria. If a defect is found in a result already passed, withdraw the verdict and leave a correction record that does not overwrite the previous record. Do not re-approve before rechecking the fixed result and the affected adjacent areas.
 
-이 규칙은 에이전트의 판단 의무다. 규칙을 적거나 검수 양식을 채운 사실만으로 이미지 품질 검사 또는 자동 차단 구현을 완료했다고 보고하지 않는다.
+This rule is the agent's duty of judgment. Do not report that an image quality check or automatic blocking has been implemented merely because the rule was written down or a review form was filled in.
 
-## 최초 설치 준비
+## First-time installation setup
 
-저장소 루트가 스킬이고 폴더 이름은 `joespixel`이다. 설치 위치는 실행 도구가 정한다(Codex: `~/.codex/skills/joespixel`, Claude Code: `~/.claude/skills/joespixel` 또는 프로젝트의 `.claude/skills/joespixel`). Codex 설치 도구에는 `--path . --name joespixel`을 전달한다. 사용자가 폴더 이름을 바꾸거나 터미널을 직접 조작하게 하지 않는다. 스킬 폴더에서 `npm ci --ignore-scripts`로 잠긴 의존성을 설치하고 `node scripts/check-install.cjs`가 `READY`를 출력해야 설치 완료다. `NOT READY`면 출력된 원인을 해결하기 전에는 완료로 보고하지 않는다. 같은 원안·입력이면 어느 도구·OS에서든 스크립트가 만드는 도트는 같다(CI가 실제 사례 재현으로 확인). 이미지 생성과 시각 검수는 실행 도구의 이미지 도구와 모델이 맡으므로 그 품질은 도구마다 다를 수 있고, 이미지 도구가 없으면 사용자에게 원본을 받는다.
+The repository root is the skill, and the folder name is `joespixel`. The execution tool decides the install location (Codex: `~/.codex/skills/joespixel`, Claude Code: `~/.claude/skills/joespixel` or the project's `.claude/skills/joespixel`). Pass `--path . --name joespixel` to the Codex installer. Do not make the user rename the folder or operate the terminal directly. Install the locked dependencies with `npm ci --ignore-scripts` in the skill folder; installation is complete only when `node scripts/check-install.cjs` prints `READY`. If it prints `NOT READY`, do not report completion until the printed cause is resolved. Given the same concept image and inputs, the dots the scripts produce are the same on any tool or OS (CI confirms this by reproducing real cases). Image generation and visual review are handled by the execution tool's image tool and model, so their quality may differ from tool to tool; if there is no image tool, get the source from the user.
 
-## 최우선 판단
+## Top-priority judgment
 
-사용자 콘셉트·원본·현재 고정 조건을 기준으로 삼는다. 과거 성공본은 비교 자료이며 새 생성의 입력을 대신하지 않는다. 특정 캐릭터·치비 비율·색 수를 기본값으로 강제하지 않는다.
+Use the user's concept, the source and the current fixed conditions as the basis. Past successful outputs are comparison material and do not replace the inputs of a new generation. Do not force a specific character, chibi proportion or color count as a default.
 
-결함은 **원본/초안의 설계, 격자의 표현 용량, 좌표 배치, 색 역할, 선과 면의 공간 충돌, 저장·확대가 어떻게 함께 작용했는지** 추적한다. 최초 손실 단계와 대조 증거를 찾고 관찰 사실·가설·확인된 원인을 구분한다. 새 근거 없이 보정을 누적하거나 무관한 범위로 조사를 확대하지 않는다.
+Trace a defect to **how the design of the source/draft, the grid's representational capacity, coordinate placement, color roles, the spatial collision of lines and planes, and saving/enlargement acted together**. Find the first-loss stage and contrasting evidence, and distinguish observed facts, hypotheses and confirmed causes. Do not accumulate corrections without new evidence or widen the investigation into unrelated scope.
 
-단계별 고정 토큰 배분이나 시도 횟수로 검토를 끊지 않는다. 근거와 통과 조건에 필요한 관찰·비교에 작업을 투입한다. 시스템 실행 한도나 추론 설정을 변경했다고 주장하지 않는다.
+Do not cut review short by a fixed per-stage token allocation or attempt count. Put work into the observation and comparison that the evidence and pass conditions require. Do not claim to have changed system execution limits or reasoning settings.
 
-## 제작 순서
+## Production order
 
-1. 요청·원본 분석: 비율·자세·재질, 필수 형태와 생략 가능한 세부를 구분한다. 캐릭터화는 요청된 경우만 한다.
-2. 비픽셀 원안 작성·검수: 매끈한 면·곡선 원안을 만들고 원본과 대조한다. 가짜 도트나 계단을 먼저 생성하지 않는다. 원안의 외곽선은 실제로 그려져 있어야 한다. 실사·3D 렌더·채색화 같은 선 없는 참고 그림은 그대로 원안으로 쓰지 않고, 같은 형태·비율·재질로 외곽선을 그린 원안을 만든다. 변환기는 실루엣의 선 잉크 비율이 60% 미만이면 차단한다.
-3. 재질·경계 역할 배정: 머리·피부·눈 등 면의 소속과 가림 순서, 외곽선·접촉선·장식선을 구분한다. 실행 가능한 관찰표와 구분 PNG를 남긴다.
-4. 격자 수용력 선정: 지정 크기가 있으면 해당 격자를 시험하고, 미지정이면 후보를 비교한다. 필수 선과 그 양쪽 면·틈이 공존하는지 보고 격자를 고정한다.
-5. 선·면 공동 배치 설계: 필수 선의 공간을 우선 확보하되 연결 면·끝·틈·눈을 없애는 배치는 거부한다. 필요한 선과 생략할 미세 선을 원안에서 구분하고 실행된 배치 증거를 남긴다.
-6. 격자 초안 렌더링: 3–5단계의 배정을 `source-region-area/joint-source-band`로 한 번 렌더링한다. 기존 선에 새 선을 덧씌우거나 보호된 면을 뒤에서 재분류하지 않는다.
-7. 원안 대비 시각 검수: 전체·부위·실제 크기·정수 확대를 비교한다. 결함이 있으면 최초 손실 단계로 돌아가 다시 실행한다. 이 단계에서 덧칠하지 않는다. 검수 기록의 `shade-tone@` 발견 항목(선보다 밝은데 잉크로 분류된 넓은 면)마다 원안을 보고 정한다. 그 재질의 그림자이면 팔레트에 그림자 색을 넣고 다시 실행한다. 진짜 검은 덩어리이면 관찰 근거를 적어 해결한다. 이 항목은 검수 기록에서 지울 수 없다.
-8. 확정·저장 검수: 검수한 격자 PNG를 잠그고 그대로 복사한다. 저장본을 다시 열어 격자·팔레트·선·도트 배열과 확대본의 동일성을 확인한다.
+1. Request/source analysis: Distinguish proportion, pose and material, and separate required forms from omittable details. Turn the subject into a character only when requested.
+2. Non-pixel concept image creation and review: Make a concept image of smooth planes and curves and check it against the source. Do not generate fake dots or stairs first. The concept image's outlines must actually be drawn. Do not use a line-less reference such as a photo, 3D render or painted picture as the concept image as-is; make a concept image with outlines drawn in the same form, proportion and material. The converter blocks it if the silhouette's line ink ratio is below 60%.
+3. Material and boundary role assignment: Distinguish the ownership and occlusion order of planes such as hair, skin and eyes, and distinguish outlines, contact lines and decorative lines. Leave an executable observation table and a separation PNG.
+4. Grid capacity selection: If a size is specified, test that grid; if not, compare candidates. Check whether the required lines and the planes and gaps on both sides of them coexist, then fix the grid.
+5. Joint line/plane placement design: Secure space for required lines first, but reject any placement that eliminates connecting planes, ends, gaps or eyes. Distinguish in the concept image the lines that are needed from the fine lines to omit, and leave evidence of the executed placement.
+6. Grid draft rendering: Render the assignments of stages 3–5 once with `source-region-area/joint-source-band`. Do not overlay new lines on existing lines or reclassify protected planes afterward.
+7. Visual review against the concept image: Compare the whole, the parts, actual size and integer enlargement. If there is a defect, return to the first-loss stage and run again. Do not paint over at this stage. For each `shade-tone@` finding in the review record (a wide plane brighter than the line but classified as ink), decide by looking at the concept image. If it is that material's shadow, add a shadow color to the palette and run again. If it is a truly black mass, resolve it by recording the observation evidence. This item cannot be deleted from the review record.
+8. Finalization and save review: Lock the reviewed grid PNG and copy it as-is. Reopen the saved file and confirm the grid, palette, lines and dot array, and that the enlarged version is identical.
 
-신규 원안은 `illustration`이다. 2–5단계는 같은 원안을 사용한다. 4단계의 시험 배열은 용량 비교용이며, 6단계가 제작 초안이다. 원안 변경 시 이후 검사를 다시 한다. 이미 정확한 native 격자를 가진 파일은 재변환하지 않는다.
+A new concept image is `illustration`. Stages 2–5 use the same concept image. The test arrays of stage 4 are for capacity comparison; stage 6 produces the production draft. When the concept image changes, redo the later checks. Do not reconvert a file that already has an exact native grid.
 
-## 변경할 수 없는 조건
+## Conditions that cannot be changed
 
-- 한 논리 칸은 고정 팔레트의 한 색이다. 모든 부위에 같은 격자를 쓰고 정수 nearest-neighbor로 확대한다. 부분 알파, 보간, 그라데이션, 임의 디더링은 금지한다.
-- 도트 크기와 선 폭을 혼동하지 않는다. 1도트 선을 굵게 보이게 하려고 2×2 칸으로 묶거나 눈·손만 작은 격자를 쓰지 않는다. 정상 동공·음영·채움 면은 선 뭉침과 구별한다.
-- 눈은 `source-stroke-fill`, 입 같은 내부 선은 `source-path`로 선·면 소유권을 나누어 같은 격자에 배치한다. 보호 영역도 실제 저장본 선 검사 대상이다. 원본의 넓은 검은 무늬를 테두리로 오분류해 가늘게 만들지 않는다.
-- 기존 선과 새 선을 합친 실제 폭·연결·계단 흐름을 저장 RGB에서 검사한다. 접합부와 보호 영역도 검수 대상이다. 어두운 색 일괄 삭제, 밝은 틈 강제 연결, 기존 선 위 중복선은 금지한다.
-- 피부는 관찰된 밝음/기본/어두움 중 최대 3색이며 기본 면을 보존한다. 볼터치는 별도 역할로 적절한 색을 쓰거나 생략한다. 음영 배치와 광원을 임의 변경하지 않는다.
-- 눈은 원본에 있는 구성과 관계를 따른다. 눈썹·속눈썹·눈 테두리의 접촉/근접/분리를 관찰하며, 역할이 다르다는 이유로 흰 틈을 강제하거나 간격을 늘리지 않는다. 반사나 선 분리를 위해 눈의 비율·기울기·상부 형태를 바꾸지 않는다. 코/입의 형태와 음영, 손의 피부 면/굽힘/틈/접촉도 함께 판단한다.
-- 홍채 partition은 눈꺼풀 띠 아래에서 시작한다. 홍채색이 눈꺼풀색과 다르면 어두운 동공·홍채 테두리를 `pupil`(필요하면 `iris-dark`) 역할로 둔다. 홍채 partition에 다른 색 눈꺼풀만 허용하면 동공이 눈꺼풀로 분류되어 작은 눈이 검은 띠가 되고, 실행이 차단한다. 승인된 눈 설정을 다른 얼굴에 옮길 때도 색과 띠 위치를 다시 잰다([입력 계약](references/input-contract.md)).
-- 목적지 도트 지정, 수동 덧칠, 캐릭터 전용 분기, 실행 중 샘플러 교체는 금지한다. 원본 좌표의 관찰 영역만 허용한다. 사용자 고정 조건 변경에는 별도 지시가 필요하다.
-- 재질의 허용색과 물체의 연결 면은 별개다. 허용색은 관찰 조각 ID와 무관하게 지키고, 공동 윤곽이 필요한 연결 면만 `surfaces`에 명시한다. 부분 수정의 `preserveOutside`는 동일 원안의 기준본·실행 기록에 묶으며, 쓰기 보호를 기하 장애물 또는 선 검사의 면제로 사용하지 않는다.
-- 색 면은 재질 제약 아래 한 번 결정한다. 눈·입 주변과 선 이동 후 채움도 이 결과를 사용하며 원본 RGB로 다시 칠하지 않는다. 선의 배치가 면을 이동시키면 실제 경계 배정 기록과 색·연결 검사를 함께 남긴다. 앞서 배정한 필수 특징을 뒤 단계가 덮으면 해당 단계에서 중단한다.
-- 외곽선색과 겹치는 관절·옷·음영의 채움 면은 원본에서 확인한 영역에 `geometry: fill`을 배정한다. 폭이 좁다는 이유로 면을 선으로 바꾸지 않는다. 면의 색·연결 검수와 주변 1도트 선 검수는 모두 유지한다.
-- 재질 배정 전에 원본의 물체 소속과 가림 순서를 확인한다. 전경 구조물을 팔 보호대로 오인한 초안은 색면 보호로 해결하지 않고 생성 원안에서 고친다. 부분 원안 편집의 범위 밖 보존은 이전·현재 원안의 실제 픽셀 동일성을 검증한 새 계약으로만 허용한다.
+- One logical cell is one color of the fixed palette. Use the same grid for all parts and enlarge by integer nearest-neighbor. Partial alpha, interpolation, gradients and arbitrary dithering are forbidden.
+- Do not confuse dot size with line width. Do not group cells into 2×2 to make a 1-dot line look thicker, and do not use a smaller grid only for the eyes or hands. Distinguish normal pupils, shading and fill planes from line clumping.
+- Split line/plane ownership, using `source-stroke-fill` for eyes and `source-path` for interior lines such as the mouth, and place them on the same grid. Protected areas are also subject to the line check on the actual saved file. Do not misclassify a wide black pattern in the source as a border and thin it.
+- Check the actual width, connection and stair flow of the existing and new lines combined, in the saved RGB. Joints and protected areas are also subject to review. Bulk deletion of dark colors, forced connection of bright gaps and duplicate lines over existing lines are forbidden.
+- Skin is at most 3 colors among the observed light/base/dark, and the base plane is preserved. Blush uses an appropriate color as a separate role or is omitted. Do not arbitrarily change the shading placement or the light source.
+- Eyes follow the composition and relations present in the source. Observe the contact/proximity/separation of eyebrows, eyelashes and eye rims; do not force white gaps or widen spacing on the grounds that their roles differ. Do not change the eye's proportion, tilt or upper shape for the sake of highlights or line separation. Judge the form and shading of the nose/mouth, and the hand's skin planes/bending/gaps/contact, together as well.
+- The iris partition starts below the eyelid band. If the iris color differs from the eyelid color, give the dark pupil and iris rim the `pupil` role (and `iris-dark` if needed). If the iris partition allows only an eyelid of a different color, the pupil is classified as eyelid and a small eye becomes a black band, and the run blocks it. When moving an approved eye setting to another face, measure the colors and band position again ([input contract](references/input-contract.md)).
+- Destination dot specification, manual painting over, character-specific branches and swapping the sampler mid-run are forbidden. Only observation regions in source coordinates are allowed. Changing a user-fixed condition requires a separate instruction.
+- A material's allowed colors and an object's connecting planes are separate things. Keep the allowed colors regardless of the observation piece ID, and list in `surfaces` only the connecting planes that need a shared contour. In a partial edit, bind `preserveOutside` to the baseline and run record of the same concept image, and do not use write protection as a geometric obstacle or as an exemption from line checks.
+- Decide color planes once, under the material constraints. Fills around the eyes and mouth and after line moves also use this result and are not repainted with source RGB. If line placement moves a plane, leave the actual boundary assignment record together with color and connection checks. If a later stage covers a required feature assigned earlier, stop at that stage.
+- For fill planes of joints, clothing and shading that overlap the outline color, assign `geometry: fill` to the region confirmed in the source. Do not turn a plane into a line because it is narrow. Keep both the plane's color/connection review and the review of the surrounding 1-dot line.
+- Before material assignment, check object ownership and occlusion order in the source. A draft that mistook a foreground structure for an arm guard is not fixed with color-plane protection; fix it in the generated concept image. Preservation outside the scope of a partial concept image edit is allowed only by a new contract that has verified actual pixel identity between the previous and current concept images.
 
-## 완료 조건
+## Completion conditions
 
-이미지 생성·생성 편집은 현재 사용 가능한 이미지 도구와 실제 원본을 사용한다. 이 스킬의 코드만으로 원화를 생성하거나 의미 영역을 자동 인식할 수는 없다.
+Image generation and generative editing use the currently available image tools and the actual source. This skill's code alone cannot generate original art or automatically recognize semantic regions.
 
-정식 저장 경로는 `run-pixel-workflow.cjs prepare → lock → finalize → verify`다. `lock` 전 원안→격자 초안의 손실과 실제 선 폭을 검수한다. 잠금 후 선 재추출·재배치·크기 변경은 금지한다. 원안의 10px 선을 8px로 배치한 사실을 감추고 보존 성공으로 보고하지 않는다. 미실행·누락 검사는 `UNVERIFIED`이며 결함이 있으면 원인 단계로 돌아간다. 저수준 출력과 잠금 없는 과거 실행은 납품을 우회할 수 없다.
+The official save path is `run-pixel-workflow.cjs prepare → lock → finalize → verify`. Before `lock`, review the loss from concept image to grid draft and the actual line width. After locking, line re-extraction, re-placement and resizing are forbidden. Do not hide that a 10px line in the concept image was placed as 8px and report it as preservation success. Unrun or missing checks are `UNVERIFIED`, and if there is a defect, return to the cause stage. Low-level output and past runs without a lock cannot bypass the delivery path.
 
-기술 규격 통과, 시각 품질, 사용자 채택은 별개다. 변경 칸 수나 코드 시험으로 형태 복원을 주장하지 않는다. 확인된 부분 개선만 부분 개선으로 보고하고, 필수 결함이 남은 결과를 완료본으로 제출하지 않는다. 미완으로 멈출 때 보여주는 중간 결과는 선 배치까지 거친 가장 늦은 `prepare` 산출물이다. 선 배치 전의 면·수용력·눈 탐색 이미지는 외곽이 끊긴 초안이므로, 뒤 단계에 다른 결함이 있어도 대신 내지 않는다. 어느 실행의 산출물인지와 남은 결함을 함께 적는다. 실제 도구·권한·입력 제약이 있으면 미완료 범위를 정확히 밝힌다.
+Technical specification pass, visual quality and user adoption are separate. Do not claim form restoration from changed-cell counts or code tests. Report only confirmed partial improvement as partial improvement, and do not submit a result in which required defects remain as a finished version. When stopping incomplete, the intermediate result to show is the latest `prepare` output that has gone through line placement. Plane, capacity and eye exploration images from before line placement are drafts with broken outlines, so do not present them instead, even if a later stage has other defects. State which run the output comes from, together with the remaining defects. If there are actual tool, permission or input constraints, state the incomplete scope precisely.
 
-결과에는 실제 이미지, 확인한 변화, 검증 범위와 남은 한계를 제시한다. 신규 패키지·외부 서비스·GitHub 작업 권한을 이 스킬에서 추론하지 않는다.
+In the result, present the actual image, the changes confirmed, the verification scope and the remaining limits. Write reports to the user in the language the user writes in. Do not infer permission for new packages, external services or GitHub operations from this skill.

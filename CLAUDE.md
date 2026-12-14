@@ -1,13 +1,13 @@
-# JOESPIXEL — Claude 인수인계
+# JOESPIXEL — Claude handoff
 
-현재 작업은 **8단계 개정판의 코드 진단·수정**이다. 이미지 생성은 Codex가 맡고, 사용자가 최종 형태를 채택한다. 게임 프로젝트와 설치된 기존 스킬은 이 작업 범위가 아니다.
+The current work is **code diagnosis and fixes for the 8-stage revision**. Codex handles image generation, and the user adopts the final form. The game project and the installed existing skill are outside the scope of this work.
 
-1. [인수인계와 작업 이력](references/claude-handoff.md)을 읽는다.
-2. `SKILL.md`, `references/workflow.md`, `references/input-contract.md`의 현재 계약을 확인한다.
-3. `handoff/rapi-fringe/`의 원안·기존 후보·수정 저장본을 직접 비교하고 재현한다.
+1. Read the [handoff and work history](references/claude-handoff.md).
+2. Check the current contract in `SKILL.md`, `references/workflow.md` and `references/input-contract.md`.
+3. Directly compare and reproduce the concept image, the existing candidates and the fixed saved files in `handoff/rapi-fringe/`.
 
-사용자 현재 지시가 우선이다. 8px는 이번 사례의 조건이지 모든 생성의 절대값이 아니다. 요청 없이 치비화·비율 변경·격자 변경을 하지 않는다. 수동 덧칠, 목적지 도트 지정, 캐릭터 이름별 코드 분기는 금지한다.
+The user's current instructions take precedence. 8px is the condition of this case, not an absolute value for every generation. Do not apply chibi conversion, proportion changes or grid changes without a request. Manual painting over, destination dot specification and code branches by character name are forbidden.
 
-기술 검사 통과와 사용자 시각 채택을 구분한다. 변경 0은 보존일 뿐 개선이 아니다. 기존 후보도 자동으로 정상 기준이 되지 않는다. 관찰 입력 오류, 격자 용량, 선·면 소유권 충돌, 후속 덮어쓰기와 저장 문제를 분리해 최초 손실 단계를 찾는다.
+Distinguish passing technical checks from the user's visual adoption. Zero changes is only preservation, not improvement. Existing candidates do not automatically become the correct baseline either. Separate observation input errors, grid capacity, line/plane ownership collisions, later overwriting and saving problems to find the first-loss stage.
 
-수정 후 같은 원안의 전후 저장본과 영향받는 다른 사례를 검증한다. Codex에 **커밋/브랜치, 변경한 계약, 필요한 원본 관찰, 재현 명령, 직접 비교 근거, 미해결 범위**를 넘긴다. 검수되지 않은 결과를 완성본으로 표시하지 않는다.
+After a fix, verify the before and after saved files of the same concept image and the other affected cases. Hand Codex the **commit/branch, changed contract, required source observations, reproduction commands, direct comparison evidence and unresolved scope**. Do not mark an unreviewed result as finished.

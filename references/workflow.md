@@ -1,66 +1,66 @@
-# 8단계 제작 계약 — 2.26.0-eight-stage.8-claude
+# 8-stage production contract — 2.26.0-eight-stage.8-claude
 
-신규 제작은 아래 순서를 따른다. 단계 수와 검사 수치는 시각 품질을 보증하지 않는다. 필수 형태가 손상되면 최초 손실 단계로 돌아간다. 사용자 지시가 형태보다 우선하며, 지정 격자에서 불가능한 부분은 근거와 함께 따로 보고한다.
+New production follows the order below. The number of stages and the check figures do not guarantee visual quality. If a required form is damaged, return to the first-loss stage. User instructions take precedence over form; report separately, with evidence, any part that is impossible on the specified grid.
 
-| 단계 | 입력 → 산출물 | 통과 조건 |
+| Stage | Input → output | Pass condition |
 | --- | --- | --- |
-| 1. 요청·원본 분석 | 실제 원본 → 조건·필수/생략 목록 | 비율·자세·표정·물체 관계와 실패 조건이 명시됨 |
-| 2. 비픽셀 원안 | 원본·조건 → 매끈한 원안 | 원본과 눈·입·가림·재질을 직접 대조함 |
-| 3. 재질·경계 배정 | 같은 원안 → 관찰표·소속 지도 | 면 소속과 외곽/접촉/장식선, 보호 특징을 구별함 |
-| 4. 격자 선정 | 원안·역할 → 실제 후보 비교 | 필수 선·면·틈이 공존함; 지정 크기는 임의 변경하지 않음 |
-| 5. 선·면 공동 배치 | 소속·격자 → 실행된 배치 기록 | 필수 선과 연결 면·끝·간격을 함께 배정하고 충돌을 해결함 |
-| 6. 격자 초안 | 확정 배정 → native PNG | 배정이 렌더링에 반영되고 눈·입 등 선행 소유권을 침범하지 않음 |
-| 7. 시각 검수 | 원안·초안 → 부위별 비교 판정 | 전체와 확대에서 형태가 실제 개선되고 다른 부위가 퇴화하지 않음 |
-| 8. 확정·저장 | 잠긴 초안 → 저장 PNG·영수증 | 복사 전후 PNG를 다시 읽어 배열·격자·팔레트·실제 선을 확인함 |
+| 1. Request/source analysis | Actual source → conditions and required/omittable list | Proportion, pose, expression, object relations and failure conditions are stated |
+| 2. Non-pixel concept image | Source and conditions → smooth concept image | Eyes, mouth, occlusion and material are checked directly against the source |
+| 3. Material/boundary assignment | Same concept image → observation table and ownership map | Plane ownership, outline/contact/decorative lines and protected features are distinguished |
+| 4. Grid selection | Concept image and roles → comparison of actual candidates | Required lines, planes and gaps coexist; a specified size is not changed arbitrarily |
+| 5. Joint line/plane placement | Ownership and grid → executed placement record | Required lines are assigned together with connecting planes, ends and spacing, and collisions are resolved |
+| 6. Grid draft | Finalized assignment → native PNG | The assignment is reflected in the rendering and does not invade prior ownership such as the eyes and mouth |
+| 7. Visual review | Concept image and draft → per-part comparison verdict | The form actually improves in the whole and enlarged views, and other parts do not regress |
+| 8. Finalization/save | Locked draft → saved PNG and receipt | The PNG is reread before and after copying to confirm the array, grid, palette and actual lines |
 
-## 1–2. 분석과 원안
+## 1–2. Analysis and concept image
 
-캐릭터화·치비화·비율 변경을 요청 없이 추가하지 않는다. 캐릭터 원본과 새 원안의 역할은 별개다. 원안부터 잘못된 물체 소속이나 가림은 변환선으로 덮지 않는다. 가려진 팔은 보이는 양쪽 구간과 가리는 물체, 경계가 뒤로 사라지는 위치를 확인한다.
+Do not add characterization, chibi conversion or proportion changes without a request. The roles of the character source and the new concept image are separate. Do not cover wrong object ownership or occlusion that originates in the concept image with converted lines. For an occluded arm, check the visible segments on both sides, the occluding object, and the position where the boundary disappears behind it.
 
-원안은 illustration이다. 가짜 픽셀을 먼저 생성한 뒤 다시 격자에 맞추지 않는다. 정확한 native 격자 파일의 보존·정수 확대는 이 재변환 경로와 구별한다.
+The concept image is an illustration. Do not generate fake pixels first and then fit them back to the grid. Distinguish preservation and integer enlargement of an exact native-grid file from this reconversion path.
 
-## 3. 재질·경계 관찰
+## 3. Material/boundary observation
 
-같은 RGB라도 선·음영·채움 역할은 다르다. 피부와 머리의 비슷한 색, 눈과 앞머리의 겹침은 현재 원안의 좌표와 표본으로 구분한다. 관찰 사각형 전체를 눈이나 피부로 지정하지 않는다. 피부는 최대 3색이며 볼터치·반사·코 음영은 별도로 판단한다.
+Even the same RGB can have different roles: line, shading or fill. Distinguish similar colors of skin and hair, and the overlap of eyes and bangs, by the coordinates and samples of the current concept image. Do not assign a whole observation rectangle to the eye or skin. Skin is at most 3 colors; judge blush, highlights and nose shading separately.
 
-materialPlan은 원안/팔레트/격자/특징 정책에 해시로 묶인다. 관찰 지도는 실행 계획에서 컴파일하여 원안과 대조한다. 코드가 의미를 자동 인식한다고 주장하지 않는다. source roleWitnesses는 알려진 머리/피부 소속의 누락을 검출하지만 전체 형태 승인이 아니다.
+materialPlan is bound by hash to the concept image/palette/grid/feature policy. Compile the observation map from the execution plan and check it against the concept image. Do not claim that the code automatically recognizes meaning. source roleWitnesses detect omissions of known hair/skin ownership, but they are not approval of the overall form.
 
-## 4. 격자 수용력
+## 4. Grid capacity
 
-사용자 지정이면 user-fixed로 그 크기를 실제 시험한다. 미지정이면 같은 원안·캔버스·점유율·팔레트에서 최소 두 크기를 비교한다. native, 정수 확대, 실제 선 마스크를 저장한다. 후보마다 전체 윤곽·1도트 폭·열린/닫힌 틈·필수 이목구비·원안 충실도를 확인한다.
+If the size is user-specified, actually test that size as user-fixed. If unspecified, compare at least two sizes with the same concept image, canvas, occupancy and palette. Save the native image, the integer enlargement and the actual line mask. For each candidate, check the overall contour, 1-dot width, open/closed gaps, required facial features and fidelity to the concept image.
 
-선만 남고 면이 없어지는 후보는 통과가 아니다. 전역 해상도 부족, 잘못된 소속, 배치 충돌을 구별한다. 일부 미세 평행선의 수용력 부족을 전체 앞머리의 손상 원인으로 일반화하지 않는다.
+A candidate in which only the lines remain and the planes disappear does not pass. Distinguish a global resolution shortage, wrong ownership and a placement collision. Do not generalize a capacity shortage for some fine parallel lines into the cause of damage to the entire bangs.
 
-## 5. 선·면 공동 배치
+## 5. Joint line/plane placement
 
-필수 선은 우선 배정하되 모든 검은 표본을 필수 선으로 승격하지 않는다. 외곽·물체 접촉·주요 가닥 경계와 장식/반사/미세 중복선을 구별한다. 생략 판단은 원안 관찰로 먼저 기록한다.
+Assign required lines first, but do not promote every black sample to a required line. Distinguish outlines, object contacts and main strand boundaries from decorative/highlight/fine duplicate lines. Record omission decisions first, from observation of the concept image.
 
-lineLayouts에는 원본 좌표의 영역, 경로와 연결 면을 기록한다. 각 면의 axis는 몸통에서 끝 방향의 관찰이며 목적지 픽셀이 아니다. 공용 배치기는 반 도트 이내 경로 후보와 인접 면을 함께 평가한다. 필수 면이 끊기거나 피부 틈이 지워지거나 보호 특징을 침범하거나 2×2 선 뭉침이 생기면 후보를 거부한다. 유효 후보가 없으면 실패를 기록하며 격자를 바꾸거나 원안에 없는 선을 만들지 않는다.
+In lineLayouts, record the region in source coordinates, the path and the connecting planes. Each plane's axis is an observation of the direction from the body toward the tip, not destination pixels. The shared placer evaluates path candidates within half a dot together with the adjacent planes. Reject a candidate if a required plane is broken, a skin gap is erased, a protected feature is invaded, or 2×2 line clumping occurs. If no valid candidate exists, record the failure; do not change the grid or create lines that are not in the concept image.
 
-배치 결과는 선/채움 소유권으로 렌더러에 전달한다. 해당 영역의 기존 선을 교체하고, 나중의 선 복원이나 곡선 정리가 이를 덮지 못하게 한다. 영역 밖의 실제 모서리·접합·틈과 기존 규칙은 유지한다. surfaces와 lineLayouts의 중복 소유는 차단한다.
+Pass the placement result to the renderer as line/fill ownership. Replace the existing lines in that region, and do not let later line restoration or curve cleanup cover it. Keep the actual corners, joints and gaps outside the region, and the existing rules. Duplicate ownership between surfaces and lineLayouts is blocked.
 
-원본 관찰 경로가 필요한 작업은 그 사실을 결과에 밝힌다. 코드에 캐릭터 이름, 목적지 도트 좌표 또는 전용 보정 분기를 추가하지 않는다.
+For work that needs source observation paths, state that fact in the result. Do not add character names, destination dot coordinates or dedicated correction branches to the code.
 
-## 6. 렌더링
+## 6. Rendering
 
-고정 격자에서 재질 제약과 특징 소유권을 유지하고 joint-source-band로 선·면을 합성한다. anchored-source-curve는 실제 모서리·접합·틈을 유지하는 후보만 사용한다. 기존 선과 새 선을 합친 저장 RGB에서 폭·누락·잔여 잉크·외부 노출·면 연결을 검사한다.
+On the fixed grid, keep the material constraints and feature ownership, and composite lines and planes with joint-source-band. Use anchored-source-curve only for candidates that keep the actual corners, joints and gaps. In the saved RGB of the existing and new lines combined, check width, omissions, residual ink, external exposure and plane connection.
 
-선 교체 범위와 물체의 점유 범위는 구별한다. 넓은 검은 재질이나 관절 음영은 geometry: fill로 유지한다. vacated 선 칸은 같은 쪽 재질로 채우며 다른 면이나 원본 RGB 재분류로 덮지 않는다. fill·눈·입 보호도 실제 선 검사에서 면제하지 않는다.
+Distinguish the line replacement range from the object's occupied range. Keep wide black materials and joint shading as geometry: fill. Fill vacated line cells with the material of the same side; do not cover them with another plane or by reclassifying source RGB. Do not exempt fill, eye and mouth protection from the actual line check either.
 
-## 7. 직접 비교와 원인 단계 복귀
+## 7. Direct comparison and return to the cause stage
 
-원본/원안·격자 초안·기존본을 같은 위치와 표시 배율로 비교한다. 전체, 실제 크기, 정수 확대를 모두 본다. 각 항목에 관찰 차이·기준·이유·증거를 따로 기록한다.
+Compare the source/concept image, the grid draft and the existing version at the same position and display scale. Look at the whole, actual size and integer enlargement. For each item, record the observed difference, criterion, reason and evidence separately.
 
-- 앞머리: 가닥 면의 연결·끝 방향·피부 틈·눈과의 관계.
-- 눈: 각 눈 비율·기울기·시선·홍채 면·반사·상부 선의 접촉 관계.
-- 피부/입: 기본 면·음영 소속·코의 밝음/음영·입 전체 곡선과 표정.
-- 손/의상: 손가락 면·굽힘·틈·물체 접촉·가림 순서·정상 반사.
-- 외곽선: 실제 폭·누락·계단 흐름·모서리·접합·외부 돌출.
+- Bangs: connection of strand planes, tip direction, skin gaps, relation to the eyes.
+- Eyes: each eye's proportion, tilt, gaze, iris plane, highlight, contact relation of the upper line.
+- Skin/mouth: base plane, shading ownership, light/shade of the nose, overall mouth curve and expression.
+- Hands/clothing: finger planes, bending, gaps, object contact, occlusion order, normal highlights.
+- Outline: actual width, omissions, stair flow, corners, joints, external protrusion.
 
-변경 0은 보존 증거이며 개선 증거가 아니다. 시각 손상이 자동 검사와 충돌하면 시각 항목은 FAIL이다. 7단계는 그림을 편집하지 않는다. 원인을 2–6단계에서 수정하고 그 이후를 다시 실행한다.
+Zero changes is evidence of preservation, not evidence of improvement. If visual damage conflicts with an automatic check, the visual item is FAIL. Stage 7 does not edit the image. Fix the cause in stages 2–6 and rerun everything after it.
 
-## 8. 저장
+## 8. Saving
 
-prepare → 직접 검수 → lock → finalize → verify를 사용한다. lock은 원안과 배치 기록으로 재현해 검수 PNG와 비교한다. finalize는 잠긴 PNG 복사만 수행하고 8단계 저장 검수 기록을 남긴다. verify는 저장 파일·입력·코드·검수 기록의 결속과 실제 도트 배열을 다시 확인한다.
+Use prepare → direct review → lock → finalize → verify. lock reproduces the draft from the concept image and the placement record and compares it with the reviewed PNG. finalize only copies the locked PNG and leaves the stage 8 save review record. verify rechecks the binding between the saved file, inputs, code and review record, and the actual dot array.
 
-미실행·누락은 UNVERIFIED이며 잠금을 막는다. 필수 시각 결함이 남은 결과는 잠그지 않는다. 기술 통과·시각 판단·사용자 채택을 구분하여 보고한다.
+Unrun or missing checks are UNVERIFIED and block the lock. Do not lock a result in which required visual defects remain. Report technical pass, visual judgment and user adoption separately.
