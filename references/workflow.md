@@ -1,4 +1,4 @@
-# 8-stage production contract — 2.26.0-eight-stage.8-claude
+# 8-stage production contract — 2.26.0
 
 New production follows the order below. The number of stages and the check figures do not guarantee visual quality. If a required form is damaged, return to the first-loss stage. User instructions take precedence over form; report separately, with evidence, any part that is impossible on the specified grid.
 
