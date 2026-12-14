@@ -1,0 +1,60 @@
+# JOESPIXEL work roadmap — 2026-12-14
+
+Basis: the 32-image Codex check on 2.26.0 (0 finished), replays of the recorded runs, and the open items in [claude-handoff.md](claude-handoff.md). Every number below was measured on recorded runs. Scripts and request files are in `D:/JOEWRKS/.claude-worktrees/_data/2026-12-13-px-runs-cx/diagnosis/` (local only).
+
+## 1. Conclusion
+
+The 0/32 result is not mainly a converter bug. Four layers act together:
+
+| Layer | What it is | Share of the failures |
+|---|---|---|
+| L1 Physical capacity | Source gaps and shapes smaller than one cell | Main cause of the face merges |
+| L2 Observation variance | Paths, pairs and windows typed by the agent; checks that accept text are passed with text | Decides run-to-run quality |
+| L3 Converter loss | The conversion loses something the grid could hold | One confirmed case (double rim) |
+| L4 Process | Stopped only at the final review; five retries per image | Cost and wrong attribution |
+
+At a fixed 128×192 grid with source proportions, L1 cannot be fixed without user input. The tool's job is to prove the limit early, say exactly what the user can choose, and keep L2 and L3 from adding loss on top of it.
+
+## 2. Problems, causes, decisions
+
+| # | Problem | Measured cause | Layer | Decision | State |
+|---|---|---|---|---|---|
+| P1 | Neighbouring face features merge (brow/lash, lash/rim, rim top/lash, moustache/mouth) | Source gaps 2–5 px (median); the cell is 8 px. 7 of 7 flagged pairs are LIMIT; 3 controls are FITS. All are already merged at area placement, the first raster stage | L1 | Prove the limit at stage 4 and stop. The user picks a grid, a crop, a proportion change or acceptance | Done: PR #8, `881ba9f` |
+| P2 | Three of those pairs touch in the source itself | No 2 px cell keeps them apart (img1 lash/rim side, img3 right rim top/lash, img4 right brow/lash) | L1 | A merge is faithful. Only acceptance resolves it; never a retry | Done: `sourceTouching` in `881ba9f` |
+| P3 | Lines look 2–3× heavier than the source (dark area ×1.7–2.6 in faces) | Source strokes are 2–4 px; a one-dot line is 8 px. 86–94% of ink cells hold ≥13/64 source ink. The weight is the minimum line, not a placement error | L1 | Not a converter defect. Weight can drop only by omitting lines (P4) | Closed as a cause |
+| P4 | Hair strands crossing lenses and eyes become an ink net (img1; ranger, round 4) | Real 1–2 px strands between hair and skin. `interiorShade` cannot apply (it changed 2 cells and cost 530 structural cells, round 4). `omit-subcell` was never used: 0 of 33 line paths in 108 contracts | L1+L2 | Measured omission candidates: strands that cross a protected feature's neighbourhood and cut a FITS separation. Decided by survival, not by text | R3 |
+| P5 | Thin black overlay rims are drawn twice (img1 right lens) | The declared polyline drifts from the rim: for w ≤ 3, 17–36% of samples lie outside the band (median offset 1 px, p90 3.5–4 px). Wider objects (gold, tape, zip; w 5–10) drift 0–19% | L3+L2 | Snap the centreline to the measured ridge within ±(w/2+2) px before banding; report the residue | R2 |
+| P6 | Sub-cell shapes collapse (img2 star tips; mechanic chest button, knight rivets, finger joints, 4 px mouth arch) | Light or dark shapes thinner than one cell. The separation tool correctly returns UNVERIFIED for them | L1 | Measure shape width at stage 4 like separations; LIMIT shapes need a construction route (as eyes) or acceptance | R4 |
+| P7 | Separation pairs depend on the agent's declaration; `[]` plus one reason passes | Same failure mode as rounds 7–9: checks filled with text are passed with text | L2 | Generate candidate pairs from the eye and form rectangles the contract already declares. Prototype: 8 LIMIT pairs found with no extra text, but wide windows are often UNVERIFIED and it missed img3 rim top/lash and img4 moustache/mouth | R1 |
+| P8 | Merges counted as conversion defects; five retries per image | Stage 4 never measured separations | L4 | Stage-4 gate; `separationSurvival` in `run.json`; LOST blocks lock; accepted limits stay as review findings | Done: PR #8, `881ba9f` |
+| P9 | img1 brow/lash: 0.5 → 0 at eye placement | Only 2–4 cell lines, inside a LIMIT pair (0.46) | — | Not a confirmed converter loss | Closed |
+| P10 | Tone separation as a fix for P1 | In the source, the merged features are nearly the same colour: ΔL 3–31, most ≤15 | — | Tone separation would invent contrast. Opt-in stylization only (R6) | Closed as a default fix |
+| P11 | Release notes say "cause under investigation" | Cause now measured | L4 | Update after R1 lands | R7 |
+| P12 | Earlier open risk: observations are typed, no automatic semantic recognition | Root of L2 | L2 | Replace typed geometry with source measurement wherever a measurement exists (R1, R2, R3). Keep typing only for meaning | Ongoing direction |
+
+## 3. Roadmap
+
+Order: dependency first, then value. Every item is accepted only on its stated measurement. A passed test is not visual adoption; the user adopts pictures.
+
+| Step | Work | Depends on | Accept when |
+|---|---|---|---|
+| R0 | PR for `881ba9f` (survival, grid suggestion, stage names) | — | CI 8/8 |
+| R1 | **Automatic separation candidates.** Generate windows around each declared eye and form rectangle: above, below and both sides, at several sizes. Keep the smallest window whose verdict is stable. Add them to the stage-4 inventory and survival. Declared pairs stay as additions | R0 | Finds all 7 known pairs in img1/3/4 without declarations. The 3 controls stay FITS. ≤25% of generated windows are UNVERIFIED. On the adopted mechanic run-22 and knight run-07 sources, only their recorded limits come out LIMIT |
+| R2 | **Overlay centreline snapping.** Snap each sample to the nearest dark ridge within ±(w/2+2) px, refuse jumps onto another structure, report the beyond-band share before and after | R0 | img1 thin rim beyond-band share from 17–36% to ≤10%. Double-rim residue on img1 (figure ink parallel to the ring) goes down. Zip, tape and gold rims change ≤2 cells. rapi-fringe replay unchanged |
+| R3 | **Measured strand omission.** In R1 windows, list source strands that cross a protected feature and cut a FITS separation. Run with them set to `omit-subcell` and keep an omission only if survival rises and no required line or plane breaks | R1 | img1 lens: strand ink cells drop and the FITS controls stay KEPT. No change outside the windows |
+| R4 | **Sub-cell shape capacity.** At stage 4, measure the minimum width of declared small shapes (star tips, buttons, rivets, joints): FITS, LIMIT or sourceTiny | R1 | img2 stars, mechanic chest button and knight rivets come out LIMIT. Shapes that rendered well come out FITS |
+| R5 | **User decision packet.** At a fixed-size stop, write one table per image: each LIMIT pair or shape, its gap, `fitsAt`, `sourceTouching`, and the crop box that would fit them at the same native size | R1, R4 | The user can choose grid, crop, acceptance or proportion change from the packet alone. Numbers replay byte-for-byte |
+| R6 | **Opt-in stylization** (only when the user asks): face-feature proportion exaggeration, tone separation. Each records exactly which cells moved or which colours it invented | User request | Never active without the request text, enforced like `acceptedSeparationLimits` |
+| R7 | **Release.** Merge, bump the version, update the release notes and the installed skills | R0–R2 at least | `check-install` READY on the exported archive |
+| R8 | **Field check with Codex.** Paid; run only on approval, with the run count stated | R7 | Agents stop at stage 4 with numbers instead of retrying. R1 pairs appear without declarations. The 32-image result is the control arm |
+
+## 4. Do not repeat
+
+| Approach | Why it was dropped |
+|---|---|
+| Moving a line one cell away from an eye within source evidence (eye-contact clearance, 2026-12-13) | It needs a source gap of at least one cell, which is exactly what is missing. Moved 2–6 cells and notched the brow and rim |
+| Capacity verdict from colour sets (`measure-capacity` prototype) | The verdict flipped with the colour list. Replaced by an Otsu split inside the window plus a window-shift stability check |
+| `interiorShade` for strands near the face (round 4) | Changed 2 hair cells and cost 530 structural cells |
+| Stop and observation checks satisfied by text (rounds 7–9) | Agents passed them with text; picture quality did not move |
+| Overlay band check by colour share | Anti-aliased rims score low even when the band is right; it cannot tell controls apart. Use the ridge offset instead (R2) |
+| Tone separation as the default fix | The source has no contrast to keep (ΔL ≤15 for most pairs) |
