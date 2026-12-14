@@ -26,13 +26,13 @@ function fixtureSixLedger(source,palette,native,grid,through=6){
    expanded.data.set(nx>=0&&ny>=0&&nx<im.width&&ny<im.height?im.data.subarray((ny*im.width+nx)*4,(ny*im.width+nx)*4+4):[...bg.rgb,255],p);
   }
   return {id:'cell-'+cell,grid:g,native:asset(cell+'-native.png',PNG.sync.write(im)),expanded:asset(cell+'-expanded.png',PNG.sync.write(expanded)),outlineMask:asset(cell+'-mask.png',PNG.sync.write(mask)),outlineWidth:1,outlineColors:[ink.hex],status:'PASS',observation,
-   checks:Object.fromEntries(gate.CAPACITY_CHECKS.map(k=>[k,pass()])),boundaries:[{id:'synthetic-contour',...Object.fromEntries(['coverage','width','continuity','flow','clearance'].map(k=>[k,pass()]))}]};
+   separations:[],checks:Object.fromEntries(gate.CAPACITY_CHECKS.map(k=>[k,pass()])),boundaries:[{id:'synthetic-contour',...Object.fromEntries(['coverage','width','continuity','flow','clearance'].map(k=>[k,pass()]))}]};
  };
  const candidates=[makeCandidate(grid.cell),makeCandidate(grid.cell===1?2:grid.cell-1)];
  const locked=candidates[0].grid;
  const legacy=fixtureLedger(source,palette,native,locked,5);
  const capacity={stage:2,name:'pixel-capacity',status:'PASS',reviewer:observation,input:source,output:source,reference:source,palette,grid:locked,evidence:candidates.flatMap(c=>[c.native,c.expanded,c.outlineMask]),checks:Object.fromEntries(gate.CAPACITY_CHECKS.map(k=>[k,pass()])),
-  selection:{version:1,source,reference:source,background:bg.hex,reason:observation,selectedId:candidates[0].id,requiredBoundaries:[{id:'synthetic-contour',kind:'exterior',observation}],candidates}};
+  selection:{version:1,source,reference:source,background:bg.hex,reason:observation,selectedId:candidates[0].id,requiredBoundaries:[{id:'synthetic-contour',kind:'exterior',observation}],separations:[],noSeparationReason:observation,candidates}};
  legacy.stages[0].grid={canvas:grid.canvas};legacy.stages.splice(1,0,capacity);
  legacy.stages.forEach((s,i)=>{s.stage=i+1;s.name=gate.SIX_NAMES[i];});
  return {version:2,stages:legacy.stages.slice(0,through)};
@@ -77,6 +77,23 @@ if(require.main===module){
  test('actual conversion native and origin must match selection',()=>{
   const l=make();assert.throws(()=>historical(l,2,{grid:{canvas:[12,12],cell:3,native:[3,4],origin:[0,0]}}),/selected grid native/);
   assert.throws(()=>historical(l,2,{grid:{canvas:[12,12],cell:3,native:[4,4],origin:[1,0]}}),/selected grid origin/);
+ });
+ reject('separation inventory cannot be omitted',l=>delete l.stages[1].selection.separations,/separation inventory/);
+ reject('an empty separation inventory needs a reason',l=>delete l.stages[1].selection.noSeparationReason,/noSeparationReason/);
+ // Two dark bars stacked in a 12x12 source; only the light gap between them changes.
+ const barSource=gap=>{const b=new PNG({width:12,height:12});b.data.fill(255);for(let y=0;y<12;y++)for(let x=0;x<12;x++)if((y>=2&&y<5)||(y>=5+gap&&y<8+gap))b.data.set([20,20,20,255],(y*12+x)*4);return asset('bars-'+gap+'.png',PNG.sync.write(b));};
+ const sep={id:'bar-gap',observation,window:[2,0,8,12],axis:'vertical'};
+ const withBars=(gap,mutate=()=>{})=>{const src=barSource(gap),l=fixtureSixLedger(src,palette,src,{canvas:[12,12],cell:3}),sel=l.stages[1].selection;
+  sel.separations=[sep];delete sel.noSeparationReason;
+  const {PNG:P}=require(require.resolve('pngjs',{paths:[__dirname,process.cwd()]})),im=P.sync.read(fs.readFileSync(src.path));
+  for(const c of sel.candidates)c.separations=[require('./separation-capacity.cjs').measure(im,sep,c.grid)];mutate(l);return l;};
+ test('a source gap wider than half a cell passes capacity',()=>{const l=withBars(4);assert.equal(l.stages[1].selection.candidates[0].separations[0].verdict,'FITS');assert.equal(historical(l,2).status,'PASS');});
+ test('a one-pixel source gap cannot pass the selected grid',()=>{const l=withBars(1);assert.equal(l.stages[1].selection.candidates[0].separations[0].verdict,'LIMIT');assert.throws(()=>historical(l,2),/hides separation bar-gap LIMIT/);});
+ test('a forged FITS record is replayed from the source',()=>{const l=withBars(1,l=>{l.stages[1].selection.candidates[0].separations[0].verdict='FITS';});assert.throws(()=>historical(l,2),/differs from source replay/);});
+ test('a candidate must record every declared separation',()=>{const l=withBars(4,l=>{l.stages[1].selection.candidates[0].separations=[];});assert.throws(()=>historical(l,2),/every declared separation/);});
+ test('only the user can accept a capacity-limited separation',()=>{
+  const l=withBars(1,l=>{l.stages[1].selection.acceptedSeparationLimits={userRequest:'',ids:['bar-gap']};});assert.throws(()=>historical(l,2),/acceptedSeparationLimits/);
+  const ok=withBars(1,l=>{l.stages[1].selection.acceptedSeparationLimits={userRequest:'User accepts the merged bars at this size',ids:['bar-gap']};});assert.equal(historical(ok,2).status,'PASS');
  });
  test('design execution reads stage three snapshot',()=>assert.equal(gate.assertExecution(make(),'measured',{sampling:'measured-cell-centers'}).status,'MATCH'));
  test('failed capacity blocks production before artifact creation',()=>{

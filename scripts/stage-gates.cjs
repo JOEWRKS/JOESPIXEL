@@ -221,6 +221,15 @@ function assertCapacitySelection(stage,first,asset,fail){
  need(asset(s.source,n,'capacity source')===first.output.sha256&&asset(s.reference,n,'capacity reference')===first.reference.sha256,'capacity probes must use this characterization and original');
  need(Array.isArray(s.requiredBoundaries)&&s.requiredBoundaries.length&&s.requiredBoundaries.every(b=>text(b.id)&&text(b.observation)&&['exterior','contact'].includes(b.kind)),'required boundary inventory missing');
  const ids=s.requiredBoundaries.map(b=>b.id);need(new Set(ids).size===ids.length&&s.requiredBoundaries.some(b=>b.kind==='exterior'),'complete exterior boundary inventory required');
+ // Neighbouring dark features (brow/lash, lash/rim, moustache/mouth, finger gaps) are
+ // separations, not boundaries: the source gap itself must fit the grid. Replayed from source.
+ const separation=require('./separation-capacity.cjs');
+ need(Array.isArray(s.separations),'separation inventory required: list neighbouring features that must stay apart, or [] with noSeparationReason');
+ if(!s.separations.length)need(text(s.noSeparationReason),'empty separation inventory needs noSeparationReason');
+ for(const sep of s.separations){try{separation.assertSeparation(sep);}catch(e){need(false,e.message);}}
+ const sepIds=s.separations.map(sep=>sep.id);need(new Set(sepIds).size===sepIds.length,'duplicate separation id');
+ const accepted=s.acceptedSeparationLimits;
+ if(accepted!==undefined)need(text(accepted?.userRequest)&&Array.isArray(accepted.ids)&&accepted.ids.length&&accepted.ids.every(id=>sepIds.includes(id)),'acceptedSeparationLimits needs the user request text and declared separation ids');
  const fixed=s.mode==='user-fixed';
  need(s.mode===undefined||s.mode==='compare'||fixed,'unknown capacity selection mode');
  if(fixed)need(text(first.execution?.fixedGridUserRequest),'fixed capacity needs explicit user grid request');
@@ -231,6 +240,7 @@ function assertCapacitySelection(stage,first,asset,fail){
  const {parsePalette,inspect}=require('./build-palette-native.cjs');
  const palette=parsePalette(JSON.parse(fs.readFileSync(stage.palette.path)));
  const bg=s.background;need(palette.some(p=>p.hex===bg),'capacity background must belong to fixed palette');
+ const sepSource=PNG.sync.read(fs.readFileSync(s.source.path));
  for(const c of s.candidates){
   const g=c.grid;need(g&&JSON.stringify(g.canvas)===JSON.stringify(stage.grid.canvas)&&Number.isSafeInteger(g.cell)&&g.cell>0&&Array.isArray(g.native)&&g.native.length===2&&g.native.every(v=>Number.isSafeInteger(v)&&v>0)&&Array.isArray(g.origin)&&g.origin.length===2&&g.origin.every(v=>Number.isSafeInteger(v)),'candidate grid needs canvas/native/cell/origin');
   for(const key of ['native','expanded','outlineMask'])asset(c[key],n,'capacity '+c.id+' '+key);
@@ -249,6 +259,12 @@ function assertCapacitySelection(stage,first,asset,fail){
   for(const b of c.boundaries)for(const k of ['coverage','width','continuity','flow','clearance']){
    const v=b[k];need(['PASS','FAIL','UNVERIFIED'].includes(v?.status)&&text(v.observation),'separate boundary observation required: '+k);
    if(c.status==='PASS')need(v.status==='PASS','candidate PASS hides unresolved boundary '+b.id+'/'+k);
+  }
+  need(Array.isArray(c.separations)&&c.separations.length===sepIds.length,'candidate '+c.id+' must record every declared separation');
+  for(const sep of s.separations){
+   const recorded=c.separations.find(r=>r?.id===sep.id),replay=separation.measure(sepSource,sep,c.grid);
+   need(recorded&&JSON.stringify(stable(recorded))===JSON.stringify(stable(replay)),'separation '+sep.id+' differs from source replay on '+c.id);
+   if(c.status==='PASS')need(replay.verdict==='FITS'||(replay.verdict==='LIMIT'&&accepted?.ids.includes(sep.id)),'candidate PASS hides separation '+sep.id+' '+replay.verdict+' (gap median '+(replay.gapPx?.median??'none')+'px, cell '+c.grid.cell+'px, held '+replay.heldShare+')');
   }
   for(const k of CAPACITY_CHECKS){const v=c.checks?.[k];need(['PASS','FAIL','UNVERIFIED'].includes(v?.status)&&text(v.observation),'capacity candidate check required: '+k);if(c.status==='PASS')need(v.status==='PASS','candidate PASS hides unresolved capacity '+k);}
  }
