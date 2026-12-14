@@ -87,6 +87,7 @@ function prepare(jobPath, outputDir, PNG) {
   const manifest={version:2,status:'GRID_DRAFT_AWAITING_REVIEW',contract:artifact(contractPath),conversion:artifact(input),
     source:contract.source,palette:contract.palette,baseline,native,expanded,converters:converters(),stats,fit,
     materialReport:built.materialReport??null,structureReport:built.structureReport??null,sourceRegionReport:built.sourceRegionReport??null,shapeRasterReport:built.shapeRasterReport??null,eyePolicyReport:built.eyePolicyReport,formReport:built.formReport??null,featurePlacement:built.featurePlacement,outlineReport:built.outlineReport??null,
+    separationSurvival:separationSurvival(contract,source,saved),
     savedEyeAudit:require('./eye-plane-policy.cjs').auditEyePolicy(PNG,source,saved,palette,contract.eyePolicy,require('./eye-plane-policy.cjs').affineEyeGrid(source,saved,fit),built.materialContext),manualOutputEdits:0};
   write(path.join(outputDir,'run.json'),manifest);
   const pending=()=>({status:'UNVERIFIED',observation:'Direct comparison of saved PNG against source required.',evidence:[],comparison:{sourceRegion:null,difference:'',criterion:'',reason:''}});
@@ -94,7 +95,7 @@ function prepare(jobPath, outputDir, PNG) {
     native,expanded,evidence:[],sourceReview:pending(),eyeReview:{flatColors:pending(),shape:pending(),reflection:pending()},features:[...contract.features.map(f=>f.id),'$whole'].map(id=>({id,clarity:pending(),fidelity:pending()})),
     views:{native:pending(),zoom:pending(),display:pending()},
     gridDraft:{native,expanded,grid:{native:[contract.width,contract.height],cell:contract.scale,canvas:[contract.width*contract.scale,contract.height*contract.scale],origin:[0,0]},sourceComparison:pending(),visual:pending()},
-    findings:[...(contract.requiredFindings??[]).map(id=>({id,status:'UNVERIFIED',description:'Required finding needs verification.'})),...shadeToneFindings(manifest)]});
+    findings:[...(contract.requiredFindings??[]).map(id=>({id,status:'UNVERIFIED',description:'Required finding needs verification.'})),...shadeToneFindings(manifest),...separationFindings(manifest)]});
   return manifest;
 }
 // Shade tones the converter drew as ink (outlineReport.sourceShadeTones): each needs a reviewer
@@ -103,6 +104,21 @@ function prepare(jobPath, outputDir, PNG) {
 function shadeToneFindings(manifest){
   return (manifest.outlineReport?.sourceShadeTones?.tones??[]).map(t=>({id:t.id,status:'UNVERIFIED',
     description:`Broad ink-class area at native ${t.nativeBbox.join(',')} (source ${t.sourceBbox.join(',')}) is ${t.aboveLines} luminance lighter than the source's lines (mean ${t.meanColor}). Compare it with the source: a shade of the neighbouring material whose colour the palette lacks (add the shade colour and run again), or a real black mass (resolve with the observation).`}));
+}
+// Stage-4 separations read on the saved draft. A pair the grid can hold (source FITS) that the draft
+// merges was lost by conversion: no review can pass it; return to line-plane layout and run again.
+// A user-accepted LIMIT pair stays a known capacity limit the review must name, not a fault to retry.
+function separationSurvival(contract,source,saved){
+  const sel=contract.stageChecks?.stages?.[3]?.selection,seps=sel?.separations??[];if(!seps.length)return [];
+  const chosen=(sel.candidates??[]).find(c=>c.id===sel.selectedId),grid={cell:contract.scale,origin:chosen?.grid?.origin??[0,0]};
+  const m=require('./separation-capacity.cjs'),accepted=new Set(sel.acceptedSeparationLimits?.ids??[]);
+  return seps.map(sep=>{const verdict=m.measure(source,sep,grid).verdict,s=m.survival(source,saved,sep,grid);
+    const status=s.survivedShare===null?'NOT_MEASURABLE':verdict==='FITS'?(s.survivedShare<m.FITS_SHARE?'LOST':'KEPT'):accepted.has(sep.id)?'ACCEPTED_LIMIT':'LIMIT';
+    return {id:sep.id,sourceVerdict:verdict,status,survivedShare:s.survivedShare,separated:s.separated,merged:s.merged,absent:s.absent};});
+}
+function separationFindings(manifest){
+  return (manifest.separationSurvival??[]).filter(s=>s.status==='ACCEPTED_LIMIT').map(s=>({id:'separation-limit@'+s.id,status:'UNVERIFIED',
+    description:`User-accepted capacity limit: the source gap of ${s.id} is narrower than this grid can keep (stage 4 LIMIT); the draft merges it on ${s.merged} of ${s.merged+s.separated} cell lines. Name it as a known limit, not a placement fault to retry.`}));
 }
 function lock(runDir, reviewPath, PNG) {
   const manifest=read(path.join(runDir,'run.json'));
@@ -115,6 +131,9 @@ function lock(runDir, reviewPath, PNG) {
   need(contract.source.sha256===manifest.source.sha256&&contract.palette.sha256===manifest.palette.sha256,'Manifest source/palette differs from locked contract');
   need(JSON.stringify(manifest.converters)===JSON.stringify(converters()),'Conversion or gate code changed; run conversion again');
   const review=read(reviewPath);
+  const lost=(manifest.separationSurvival??[]).filter(s=>s.status==='LOST');
+  need(!lost.length,'Grid draft merged separations the selected grid can hold: '+lost.map(s=>s.id+' (kept on '+s.separated+' of '+(s.separated+s.merged)+' cell lines)').join(', ')+'; conversion lost them, so return to line-plane layout and run again');
+  for(const t of separationFindings(manifest))need((review.findings??[]).some(f=>f.id===t.id),'Separation finding '+t.id+' must stay in the review');
   for(const t of shadeToneFindings(manifest))need((review.findings??[]).some(f=>f.id===t.id),'Shade-tone finding '+t.id+' must stay in the review');
   need(review.native?.path===manifest.native.path&&review.native?.sha256===manifest.native.sha256&&
     review.expanded?.path===manifest.expanded.path&&review.expanded?.sha256===manifest.expanded.sha256,'Review must reference this exact generated candidate');

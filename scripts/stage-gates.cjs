@@ -199,7 +199,10 @@ function assertEightStages(ledger,through,expected={}){
  if(through>=6)projected.push(make(stages[5],5));
  if(through>=7){projected.push(make(stages[6],6,{action:'unchanged'}));projected.push(make(stages[6],7));}
  const {prefix,...rest}=expected;
- const result=assertStages({version:3,stages:projected},through>=7?7:through>=6?5:4,rest);
+ // The projection reuses legacy stage numbers; report failures under the eight-stage names.
+ const legacyToEight={1:1,2:4,3:2,4:3,5:6,6:7,7:7};
+ let result;try{result=assertStages({version:3,stages:projected},through>=7?7:through>=6?5:4,rest);}
+ catch(e){const n=legacyToEight[e.stage];if(n){e.message=e.message.replace(/^Stage \d+:/,'Stage '+n+' ('+EIGHT_NAMES[n-1]+'):');e.stage=n;}throw e;}
  if(through===8){need(stages[7].checks?.savedReadback?.status==='PASS'&&stages[7].checks?.immutableCopy?.status==='PASS','saved PNG checks missing');}
  return {...result,through,next:through===8?null:through+1};
 }
@@ -264,7 +267,11 @@ function assertCapacitySelection(stage,first,asset,fail){
   for(const sep of s.separations){
    const recorded=c.separations.find(r=>r?.id===sep.id),replay=separation.measure(sepSource,sep,c.grid);
    need(recorded&&JSON.stringify(stable(recorded))===JSON.stringify(stable(replay)),'separation '+sep.id+' differs from source replay on '+c.id);
-   if(c.status==='PASS')need(replay.verdict==='FITS'||(replay.verdict==='LIMIT'&&accepted?.ids.includes(sep.id)),'candidate PASS hides separation '+sep.id+' '+replay.verdict+' (gap median '+(replay.gapPx?.median??'none')+'px, cell '+c.grid.cell+'px, held '+replay.heldShare+')');
+   if(c.status==='PASS'&&!(replay.verdict==='FITS'||(replay.verdict==='LIMIT'&&accepted?.ids.includes(sep.id)))){
+    const fit=replay.verdict==='LIMIT'?separation.suggestCell(sepSource,sep,c.grid):null;
+    const hint=!fit?'redraw the window':fit.sourceTouching?'the features touch in the source; only user acceptance resolves it':fit.cell?'keeps apart at cell '+fit.cell+'px ('+fit.native.join('x')+'), a user grid choice':'no canvas-dividing grid keeps it apart';
+    need(false,'candidate PASS hides separation '+sep.id+' '+replay.verdict+' (gap median '+(replay.gapPx?.median??'none')+'px, cell '+c.grid.cell+'px, held '+replay.heldShare+'); '+hint);
+   }
   }
   for(const k of CAPACITY_CHECKS){const v=c.checks?.[k];need(['PASS','FAIL','UNVERIFIED'].includes(v?.status)&&text(v.observation),'capacity candidate check required: '+k);if(c.status==='PASS')need(v.status==='PASS','candidate PASS hides unresolved capacity '+k);}
  }

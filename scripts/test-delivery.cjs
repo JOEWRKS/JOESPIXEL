@@ -103,6 +103,12 @@ test('different grid cannot be frozen under the same review',()=>{const f=prepar
 test('a reported shade tone must stay in the review findings before lock',()=>{const f=prepared();const runPath=path.join(f.run,'run.json'),m=JSON.parse(fs.readFileSync(runPath));
  m.outlineReport={...(m.outlineReport??{}),sourceShadeTones:{lineLuminance:10,margin:4,tones:[{id:'shade-tone@1,1',sourceBbox:[8,8,20,20],nativeBbox:[1,1,2,2],pixels:100,luminance:20,aboveLines:10,meanColor:'#202020'}]}};fs.writeFileSync(runPath,JSON.stringify(m));
  assert.throws(()=>lock(f),/Shade-tone finding shade-tone@1,1/);});
+test('a separation the grid can hold but the draft merged blocks lock',()=>{const f=prepared();const runPath=path.join(f.run,'run.json'),m=JSON.parse(fs.readFileSync(runPath));
+ m.separationSurvival=[{id:'brow-lash',sourceVerdict:'FITS',status:'LOST',survivedShare:0.2,separated:1,merged:4,absent:0}];fs.writeFileSync(runPath,JSON.stringify(m));
+ assert.throws(()=>lock(f),/merged separations the selected grid can hold: brow-lash/);assert(!fs.existsSync(path.join(f.run,'locked-draft')));});
+test('a user-accepted capacity limit must stay named in the review',()=>{const f=prepared();const runPath=path.join(f.run,'run.json'),m=JSON.parse(fs.readFileSync(runPath));
+ m.separationSurvival=[{id:'moustache-mouth',sourceVerdict:'LIMIT',status:'ACCEPTED_LIMIT',survivedShare:0,separated:0,merged:5,absent:0}];fs.writeFileSync(runPath,JSON.stringify(m));
+ assert.throws(()=>lock(f),/Separation finding separation-limit@moustache-mouth/);});
 test('lock cannot be overwritten and final review cannot change',()=>{const f=prepared();assert(lock(f).locked);assert.throws(()=>workflow.lock(f.run,f.reviewPath,PNG),/already locked/);fs.appendFileSync(f.reviewPath,' ');assert.throws(()=>workflow.finalize(f.run,f.reviewPath,PNG),/Changed artifact/);});
 test('one changed locked pixel blocks export',()=>{const f=prepared();lock(f);const p=path.join(f.run,'locked-draft/native.png'),im=PNG.sync.read(fs.readFileSync(p));im.data.writeUInt32BE(0x222222ff,0);fs.writeFileSync(p,PNG.sync.write(im));assert.throws(()=>workflow.finalize(f.run,f.reviewPath,PNG),/Changed artifact/);assert(!fs.existsSync(path.join(f.run,'delivery')));});
 test('rehashed manual change cannot become an approved grid draft',()=>{
