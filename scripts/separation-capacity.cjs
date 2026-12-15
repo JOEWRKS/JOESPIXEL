@@ -13,6 +13,8 @@
 //
 // node scripts/separation-capacity.cjs SOURCE.png REQUEST.json --cell 8 [--origin 0,0] [--suggest]
 //   --suggest: for each LIMIT, the largest canvas-dividing cell at which it FITS (fitsAt).
+// node scripts/separation-capacity.cjs --packet CONTRACT.json [--out DIR]
+//   one decision table: pairs at the selected grid, fitsAt, sourceTouching, and side coverage.
 // node scripts/separation-capacity.cjs --trace SOURCE.png REQUEST.json RUN_DIR --cell 8
 //   survival at every raster stage of a prepare run: the first stage where a pair merges.
 // REQUEST: {"version":1,"separations":[{"id","observation","window":[x,y,w,h],"axis":"vertical"|"horizontal"}]}
@@ -135,9 +137,72 @@ function suggestCell(source,separation,grid){
  return {sourceTouching:false,cell:null};
 }
 
-module.exports={measure,survival,suggestCell,assertSeparation,FITS_SHARE};
+// Side coverage: a declared separation inventory must not skip a neighbour. Each declared region
+// (visible eye rect, mouth/nose source region) has four sides. A side's band reaches one cell inside
+// the edge and two cells outside it. The side has a neighbour when the band holds two dark runs on
+// enough scanlines (same rule as UNVERIFIED in measureWindow); such a side must be crossed by a
+// declared separation on the matching axis. A side is exempt only when this measurement finds it
+// empty - never by a reason text.
+const SIDES={
+ above:{axis:'vertical',band:([x,y,w],c)=>[x,y-2*c,w,3*c],crosses:([x,y,w],[a,b,ww,hh])=>b<y&&b+hh>y&&a<x+w&&a+ww>x},
+ below:{axis:'vertical',band:([x,y,w,h],c)=>[x,y+h-c,w,3*c],crosses:([x,y,w,h],[a,b,ww,hh])=>b<y+h&&b+hh>y+h&&a<x+w&&a+ww>x},
+ left:{axis:'horizontal',band:([x,y,,h],c)=>[x-2*c,y,3*c,h],crosses:([x,y,,h],[a,b,ww,hh])=>a<x&&a+ww>x&&b<y+h&&b+hh>y},
+ right:{axis:'horizontal',band:([x,y,w,h],c)=>[x+w-c,y,3*c,h],crosses:([x,y,w,h],[a,b,ww,hh])=>a<x+w&&a+ww>x+w&&b<y+h&&b+hh>y}};
+function coverageRegions(contract){
+ const eyes=contract.eyePolicy?.visibility==='visible'?(contract.eyePolicy.eyes??[]).map(e=>({name:'eye-'+e.name,rect:e.rect})):[];
+ const forms=(contract.formPolicy?.features??[]).filter(f=>['mouth','nose'].includes(f.name)&&Array.isArray(f.sourceRegion)).map(f=>({name:f.name,rect:f.sourceRegion}));
+ return [...eyes,...forms].filter(r=>Array.isArray(r.rect)&&r.rect.length===4);
+}
+function coverage(source,regions,separations,grid){
+ const lum=luminance(source),cell=grid.cell,origin=grid.origin??[0,0],rows=[];
+ for(const r of regions)for(const [side,d] of Object.entries(SIDES)){
+  let [bx,by,bw,bh]=d.band(r.rect,cell);const x1=Math.min(source.width,bx+bw),y1=Math.min(source.height,by+bh);bx=Math.max(0,bx);by=Math.max(0,by);bw=x1-bx;bh=y1-by;
+  const band=[bx,by,bw,bh];let neighbour=false,crossing=0;
+  if(bw>=2&&bh>=2){const m=measureWindow(lum,source.width,source.height,{window:band,axis:d.axis},{cell,origin});crossing=m.crossingScanlines;neighbour=m.contrast>=MIN_CONTRAST&&crossing>=Math.max(3,Math.ceil(cell/2));}
+  const coveredBy=separations.filter(s=>s.axis===d.axis&&d.crosses(r.rect,s.window)).map(s=>s.id);
+  rows.push({region:r.name,side,axis:d.axis,band,neighbour,crossingScanlines:crossing,coveredBy,status:!neighbour?'EMPTY':coveredBy.length?'COVERED':'MISSING'});
+ }
+ return rows;
+}
 
-if(require.main===module&&process.argv[2]==='--trace'){
+// One decision for the user at a stage-4 stop: every declared pair at the selected grid, what grid
+// would keep it, whether the source itself touches, and the sides still missing a declaration.
+function decisionPacket(contract,source){
+ const sel=contract.stageChecks?.stages?.[3]?.selection,seps=sel?.separations??[];
+ const chosen=(sel?.candidates??[]).find(c=>c.id===sel.selectedId)??sel?.candidates?.[0];
+ const grid={cell:chosen?.grid?.cell??contract.scale,origin:chosen?.grid?.origin??[0,0]};
+ const pairs=seps.map(s=>{const r=measure(source,s,grid),fit=r.verdict==='LIMIT'?suggestCell(source,s,grid):null;
+  return {id:s.id,observation:s.observation,window:s.window,axis:s.axis,verdict:r.verdict,heldShare:r.heldShare,gapPx:r.gapPx,
+   sourceTouching:fit?.sourceTouching??null,fitsAtCell:fit?.cell??null,fitsAtNative:fit?.native??null};});
+ const sides=coverage(source,coverageRegions(contract),seps,grid);
+ const limits=pairs.filter(p=>p.verdict==='LIMIT').map(p=>p.id);
+ return {version:1,grid,native:[source.width/grid.cell,source.height/grid.cell],pairs,sides,missingSides:sides.filter(s=>s.status==='MISSING').length,
+  unverified:pairs.filter(p=>p.verdict==='UNVERIFIED').map(p=>p.id),limits,
+  acceptance:limits.length?{field:'stageChecks.stages[3].selection.acceptedSeparationLimits',ids:limits,note:'one user sentence accepting these merges at this grid; any other answer (another grid, a crop, a proportion change) changes the contract instead'}:null};
+}
+function packetMarkdown(p){
+ const L=['# Separation decision at '+p.native.join('x')+' (cell '+p.grid.cell+'px)','','| Pair | Verdict | Gap median px | Held | Keeps apart at | Source touches |','|---|---|---|---|---|---|'];
+ for(const q of p.pairs)L.push(`| ${q.id} | ${q.verdict} | ${q.gapPx?.median??'-'} | ${q.heldShare} | ${q.fitsAtNative?q.fitsAtNative.join('x')+' (cell '+q.fitsAtCell+')':'-'} | ${q.sourceTouching===null?'-':q.sourceTouching?'yes':'no'} |`);
+ L.push('','| Region side | Status | Band | Covered by |','|---|---|---|---|');
+ for(const s of p.sides)L.push(`| ${s.region} ${s.side} | ${s.status} | ${s.band.join(',')} | ${s.coveredBy.join(', ')||'-'} |`);
+ L.push('');
+ if(p.missingSides)L.push('Declare a separation across each MISSING side before asking the user.');
+ if(p.unverified.length)L.push('Redraw the windows of UNVERIFIED pairs: '+p.unverified.join(', ')+'.');
+ if(p.limits.length)L.push('Ask once: accept these merges at this grid ('+p.limits.join(', ')+'), or choose another grid, a crop, or a proportion change.');
+ return L.join('\n')+'\n';
+}
+
+module.exports={measure,survival,suggestCell,assertSeparation,coverage,coverageRegions,decisionPacket,packetMarkdown,FITS_SHARE};
+
+if(require.main===module&&process.argv[2]==='--packet'){
+ // --packet CONTRACT.json [--out DIR]: the one-table decision for the user (JSON + Markdown).
+ const [,cp,...rest]=process.argv.slice(2),path=require('node:path'),out=rest.includes('--out')?rest[rest.indexOf('--out')+1]:null;
+ const {PNG}=require(require.resolve('pngjs',{paths:[__dirname,process.cwd()]}));
+ const contract=JSON.parse(fs.readFileSync(cp,'utf8')),packet=decisionPacket(contract,PNG.sync.read(fs.readFileSync(contract.source.path)));
+ if(out){fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'separation-packet.json'),JSON.stringify(packet,null,1));fs.writeFileSync(path.join(out,'separation-packet.md'),packetMarkdown(packet));}
+ process.stdout.write(packetMarkdown(packet));
+}
+else if(require.main===module&&process.argv[2]==='--trace'){
  // --trace SOURCE.png REQUEST.json RUN_DIR --cell N: survival at every raster stage of a prepare run,
  // to find the first stage where a pair merges.
  const [,src,req,run,...rest]=process.argv.slice(2),path=require('node:path');

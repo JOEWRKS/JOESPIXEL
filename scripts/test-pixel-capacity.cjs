@@ -103,6 +103,21 @@ if(require.main===module){
   const kept=m.survival(src,draft([0,3]),sep,g),merged=m.survival(src,draft([0,1,2,3]),sep,g),gone=m.survival(src,draft([0]),sep,g);
   assert.equal(kept.survivedShare,1);assert.equal(merged.survivedShare,0);assert.equal(gone.survivedShare,null);assert(gone.absent>0);
  });
+ test('coverage requires a declared separation on each side with a dark neighbour',()=>{
+  // 24x24, cell 3: a dark eye box rows 10-15 cols 6-17, a brow bar rows 5-7 above it; nothing else.
+  const m=require('./separation-capacity.cjs'),b=new PNG({width:24,height:24});b.data.fill(255);
+  for(let y=0;y<24;y++)for(let x=0;x<24;x++)if((y>=5&&y<8&&x>=6&&x<18)||(y>=10&&y<16&&x>=6&&x<18&&(y===10||y===15||x===6||x===17)))b.data.set([20,20,20,255],(y*24+x)*4);
+  const regions=[{name:'eye-left',rect:[6,10,12,6]}],g={cell:3};
+  const none=m.coverage(b,regions,[],g),by=k=>r=>r.find(q=>q.side===k).status;
+  assert.equal(by('above')(none),'MISSING');for(const k of ['below','left','right'])assert.equal(by(k)(none),'EMPTY');
+  const across={id:'brow-lid',observation:'brow over lid',window:[6,3,12,10],axis:'vertical'};
+  assert.equal(by('above')(m.coverage(b,regions,[across],g)),'COVERED');
+  assert.equal(by('above')(m.coverage(b,regions,[{...across,axis:'horizontal'}],g)),'MISSING','wrong axis does not cover');
+  assert.equal(by('above')(m.coverage(b,regions,[{...across,window:[6,0,12,5]}],g)),'MISSING','a window that does not cross the edge does not cover');
+  const contract={scale:3,eyePolicy:{visibility:'visible',eyes:[{name:'left',rect:[6,10,12,6]}]},stageChecks:{stages:[0,0,0,{selection:{separations:[across],selectedId:'c',candidates:[{id:'c',grid:{cell:3,origin:[0,0]}}]}}]}};
+  const p=m.decisionPacket(contract,b);assert.equal(p.missingSides,0);assert.deepEqual(p.pairs.map(q=>q.verdict),[m.measure(b,across,g).verdict]);
+  assert.match(m.packetMarkdown(p),/eye-left above \| COVERED/);
+ });
  test('design execution reads stage three snapshot',()=>assert.equal(gate.assertExecution(make(),'measured',{sampling:'measured-cell-centers'}).status,'MATCH'));
  test('failed capacity blocks production before artifact creation',()=>{
   const l=make();l.stages=l.stages.slice(0,3);l.stages[1].status='FAIL';

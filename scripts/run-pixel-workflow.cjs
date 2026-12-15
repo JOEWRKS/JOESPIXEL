@@ -48,7 +48,17 @@ function sourceGate(contract, PNG) {
   if(contract.kind==='character') for(const role of ['eyes','nose','mouth','skin','outline'])
     need(contract.features.some(f=>f.id===role && f.sourceObservation && f.criterion), 'Missing character criterion: '+role);
   const size=PNG.sync.read(fs.readFileSync(contract.source.path));
+  separationCoverageGate(contract,size);
   require('./feature-placement.cjs').assertFeaturePlacement(contract,parsePalette(read(contract.palette.path)),[size.width,size.height]);
+}
+// Every side of a declared eye or mouth/nose region that has a dark neighbour must be crossed by a
+// declared stage-4 separation; only a measured empty band exempts a side.
+function separationCoverageGate(contract,source){
+  const sel=contract.stageChecks?.stages?.[3]?.selection;if(!sel)return;
+  const m=require('./separation-capacity.cjs'),chosen=(sel.candidates??[]).find(c=>c.id===sel.selectedId);
+  const rows=m.coverage(source,m.coverageRegions(contract),sel.separations??[],{cell:contract.scale,origin:chosen?.grid?.origin??[0,0]});
+  const missing=rows.filter(r=>r.status==='MISSING');
+  need(!missing.length,'Stage 4 separation inventory skips neighbours: '+missing.map(r=>r.region+' '+r.side+' (band '+r.band.join(',')+', '+r.axis+')').join('; ')+'. Declare a separation across each side, then run separation-capacity.cjs --packet and ask the user once about every LIMIT');
 }
 function prepare(jobPath, outputDir, PNG) {
   const job=read(jobPath), contract=read(job.contract);
