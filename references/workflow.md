@@ -31,7 +31,9 @@ If the size is user-specified, actually test that size as user-fixed. If unspeci
 
 A candidate in which only the lines remain and the planes disappear does not pass. Distinguish a global resolution shortage, wrong ownership and a placement collision. Do not generalize a capacity shortage for some fine parallel lines into the cause of damage to the entire bangs.
 
-Measure separations between neighbouring features from the source before drafting: `node scripts/separation-capacity.cjs SOURCE.png REQUEST.json --cell N`. A `LIMIT` means the source gap is narrower than the grid can keep without moving a feature; later placement, review and retries cannot fix it. At a fixed size, stop at this stage and report each limited pair with its gap and cell size and the user options: a larger grid, a closer crop, or a proportion change if requested. Do not draft and retry.
+Measure separations between neighbouring features from the source before drafting: `node scripts/separation-capacity.cjs SOURCE.png REQUEST.json --cell N`. A `LIMIT` means the source gap is narrower than the grid can keep without moving a feature; later placement, review and retries cannot fix it. At a fixed size, stop at this stage and report each limited pair with its gap and cell size and the user options: a larger grid, a closer crop, or a proportion change if requested. Do not draft and retry. Pairs that touch in the source (`sourceTouching`) are not a grid problem: report them as faithful merges for the user to accept.
+
+After a draft, a pair that fits the grid but merged is a conversion loss (`LOST` in `run.json`); trace it with `--trace` to the first stage that merged it and return there. Do not review it away.
 
 ## 5. Joint line/plane placement
 

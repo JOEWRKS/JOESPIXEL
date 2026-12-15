@@ -289,3 +289,19 @@ No single judge reached p < 0.17. The judges did agree with each other (Kendall'
 Limit: with 4 runs per arm the test can reach p < 0.05 only if all four runs of one language rank above all four of the other. Small effects stay undetectable. The observed gap was 0.18 rank, against a 3.75-rank spread between runs of the same Korean skill.
 
 Evidence: runs and `metrics.json` in `2026-12-13-px-runs-cx/`. Boards, results, keys, `analysis.json` and the scripts are in `2026-12-13-px-judge-cx/`.
+
+## Separation diagnosis and roadmap (2026-12-14)
+
+The 32-image Codex check on 2.26.0 finished 0 images. Every run passed stage 4 and stopped at the final shape review on merged neighbouring face features.
+
+What was measured:
+- The flagged gaps are 2–5 px in the source, against an 8 px cell.
+- Three of the flagged pairs touch in the source itself.
+- The merged features are nearly the same colour in the source (ΔL ≤ 15 for most).
+- The only confirmed converter loss is the double rim from thin overlay centrelines.
+
+Merged so far:
+- PR #8: the stage-4 separation gate.
+- `881ba9f`: draft survival, grid suggestion, and eight-stage names in errors.
+
+The full problem table, the roadmap with acceptance measurements, and the approaches not to repeat are in [roadmap.md](roadmap.md).

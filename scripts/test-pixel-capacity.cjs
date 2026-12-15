@@ -95,6 +95,14 @@ if(require.main===module){
   const l=withBars(1,l=>{l.stages[1].selection.acceptedSeparationLimits={userRequest:'',ids:['bar-gap']};});assert.throws(()=>historical(l,2),/acceptedSeparationLimits/);
   const ok=withBars(1,l=>{l.stages[1].selection.acceptedSeparationLimits={userRequest:'User accepts the merged bars at this size',ids:['bar-gap']};});assert.equal(historical(ok,2).status,'PASS');
  });
+ // Survival on a 4x4 draft of the 12x12 bar source (cell 3): rows 0-1 hold bar one, bar two follows the gap.
+ test('survival separates kept, merged and missing features on the draft',()=>{
+  const m=require('./separation-capacity.cjs'),src=PNG.sync.read(fs.readFileSync(barSource(4).path)),g={cell:3};
+  const draft=rows=>{const n=new PNG({width:4,height:4});n.data.fill(255);for(const y of rows)for(let x=0;x<4;x++)n.data.set([20,20,20,255],(y*4+x)*4);return n;};
+  assert.equal(m.measure(src,sep,g).verdict,'FITS');
+  const kept=m.survival(src,draft([0,3]),sep,g),merged=m.survival(src,draft([0,1,2,3]),sep,g),gone=m.survival(src,draft([0]),sep,g);
+  assert.equal(kept.survivedShare,1);assert.equal(merged.survivedShare,0);assert.equal(gone.survivedShare,null);assert(gone.absent>0);
+ });
  test('design execution reads stage three snapshot',()=>assert.equal(gate.assertExecution(make(),'measured',{sampling:'measured-cell-centers'}).status,'MATCH'));
  test('failed capacity blocks production before artifact creation',()=>{
   const l=make();l.stages=l.stages.slice(0,3);l.stages[1].status='FAIL';
