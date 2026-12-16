@@ -121,6 +121,7 @@ function shadeToneFindings(manifest){
 }
 // Stage-4 separations read on the saved draft. A pair the grid can hold (source FITS) that the draft
 // merges was lost by conversion: no review can pass it; return to line-plane layout and run again.
+// A LOST or VANISHED verdict from a single cell line is SINGLE_LINE: a review finding, not a block.
 // A FITS pair whose features are missing on at least half of its cell lines VANISHED: the grid could
 // hold them, so ownership or placement dropped them (a thin ring inside one material); lock refuses.
 // A user-accepted LIMIT pair stays a known capacity limit the review must name, not a fault to retry.
@@ -129,12 +130,18 @@ function separationSurvival(contract,source,saved){
   const chosen=(sel.candidates??[]).find(c=>c.id===sel.selectedId),grid={cell:contract.scale,origin:chosen?.grid?.origin??[0,0]};
   const m=require('./separation-capacity.cjs'),accepted=new Set(sel.acceptedSeparationLimits?.ids??[]),rims=m.rimsOf(contract),src=m.solidSource(source,rims),nat=m.solidNative(saved,rims,grid);
   return seps.map(sep=>{const verdict=m.measure(src,sep,grid).verdict,s=m.survival(src,nat,sep,grid);
-    const status=s.survivedShare===null?(verdict==='FITS'&&s.absent>0&&s.absent*2>=s.cellLines?'VANISHED':'NOT_MEASURABLE'):verdict==='FITS'?(s.survivedShare<m.FITS_SHARE?'LOST':'KEPT'):accepted.has(sep.id)?'ACCEPTED_LIMIT':'LIMIT';
-    return {id:sep.id,sourceVerdict:verdict,status,survivedShare:s.survivedShare,separated:s.separated,merged:s.merged,absent:s.absent};});
+    let status=s.survivedShare===null?(verdict==='FITS'&&s.absent>0&&s.absent*2>=s.cellLines?'VANISHED':'NOT_MEASURABLE'):verdict==='FITS'?(s.survivedShare<m.FITS_SHARE?'LOST':'KEPT'):accepted.has(sep.id)?'ACCEPTED_LIMIT':'LIMIT';
+    // One cell line is one observation: where an 8 px gap meets an 8 px cell, the verdict follows
+    // the cell boundary. A loss seen on a single line goes to the reviewer instead of blocking.
+    if((status==='LOST'&&s.separated+s.merged<2)||(status==='VANISHED'&&s.cellLines<2))status='SINGLE_LINE';
+    return {id:sep.id,sourceVerdict:verdict,status,survivedShare:s.survivedShare,separated:s.separated,merged:s.merged,absent:s.absent,cellLines:s.cellLines};});
 }
 function separationFindings(manifest){
-  return (manifest.separationSurvival??[]).filter(s=>s.status==='ACCEPTED_LIMIT').map(s=>({id:'separation-limit@'+s.id,status:'UNVERIFIED',
-    description:`User-accepted capacity limit: the source gap of ${s.id} is narrower than this grid can keep (stage 4 LIMIT); the draft merges it on ${s.merged} of ${s.merged+s.separated} cell lines. Name it as a known limit, not a placement fault to retry.`}));
+  const all=manifest.separationSurvival??[];
+  return [...all.filter(s=>s.status==='ACCEPTED_LIMIT').map(s=>({id:'separation-limit@'+s.id,status:'UNVERIFIED',
+    description:`User-accepted capacity limit: the source gap of ${s.id} is narrower than this grid can keep (stage 4 LIMIT); the draft merges it on ${s.merged} of ${s.merged+s.separated} cell lines. Name it as a known limit, not a placement fault to retry.`})),
+   ...all.filter(s=>s.status==='SINGLE_LINE').map(s=>({id:'separation-single-line@'+s.id,status:'UNVERIFIED',
+    description:`${s.id} fits the grid but the draft ${s.merged?'joins':'drops'} it on its only measured cell line. One line cannot separate a loss from a gap that just meets a cell boundary: compare the source and the draft at this window and say which it is.`}))];
 }
 function lock(runDir, reviewPath, PNG) {
   const manifest=read(path.join(runDir,'run.json'));
