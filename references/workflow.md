@@ -35,7 +35,9 @@ Measure separations between neighbouring features from the source before draftin
 
 Declare a pair on every side of each visible eye and of the mouth and nose regions that has a dark neighbour; `prepare` names any side you skipped. Then run `separation-capacity.cjs --packet CONTRACT.json` and ask the user once with that table: accept all the listed merges at this grid, or choose a grid, crop or proportion change. Do not ask pair by pair, and do not decide for the user.
 
-After a draft, a pair that fits the grid but merged is a conversion loss (`LOST` in `run.json`); trace it with `--trace` to the first stage that merged it and return there. Do not review it away.
+Declare small shapes through their gaps: a ring's centre between its sides, and a star's notch between two arms with `polarity: "dark-gap"`.
+
+After a draft, a pair that fits the grid but merged is a conversion loss (`LOST` in `run.json`). A pair that fits but whose features disappeared is `VANISHED`: fix the ownership or the observation; trace it with `--trace` to the first stage that merged it and return there. Do not review it away.
 
 ## 5. Joint line/plane placement
 

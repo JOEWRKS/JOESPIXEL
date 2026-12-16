@@ -117,13 +117,15 @@ function shadeToneFindings(manifest){
 }
 // Stage-4 separations read on the saved draft. A pair the grid can hold (source FITS) that the draft
 // merges was lost by conversion: no review can pass it; return to line-plane layout and run again.
+// A FITS pair whose features are missing on at least half of its cell lines VANISHED: the grid could
+// hold them, so ownership or placement dropped them (a thin ring inside one material); lock refuses.
 // A user-accepted LIMIT pair stays a known capacity limit the review must name, not a fault to retry.
 function separationSurvival(contract,source,saved){
   const sel=contract.stageChecks?.stages?.[3]?.selection,seps=sel?.separations??[];if(!seps.length)return [];
   const chosen=(sel.candidates??[]).find(c=>c.id===sel.selectedId),grid={cell:contract.scale,origin:chosen?.grid?.origin??[0,0]};
   const m=require('./separation-capacity.cjs'),accepted=new Set(sel.acceptedSeparationLimits?.ids??[]);
   return seps.map(sep=>{const verdict=m.measure(source,sep,grid).verdict,s=m.survival(source,saved,sep,grid);
-    const status=s.survivedShare===null?'NOT_MEASURABLE':verdict==='FITS'?(s.survivedShare<m.FITS_SHARE?'LOST':'KEPT'):accepted.has(sep.id)?'ACCEPTED_LIMIT':'LIMIT';
+    const status=s.survivedShare===null?(verdict==='FITS'&&s.absent>0&&s.absent*2>=s.cellLines?'VANISHED':'NOT_MEASURABLE'):verdict==='FITS'?(s.survivedShare<m.FITS_SHARE?'LOST':'KEPT'):accepted.has(sep.id)?'ACCEPTED_LIMIT':'LIMIT';
     return {id:sep.id,sourceVerdict:verdict,status,survivedShare:s.survivedShare,separated:s.separated,merged:s.merged,absent:s.absent};});
 }
 function separationFindings(manifest){
@@ -142,6 +144,8 @@ function lock(runDir, reviewPath, PNG) {
   need(JSON.stringify(manifest.converters)===JSON.stringify(converters()),'Conversion or gate code changed; run conversion again');
   const review=read(reviewPath);
   const lost=(manifest.separationSurvival??[]).filter(s=>s.status==='LOST');
+  const vanished=(manifest.separationSurvival??[]).filter(s=>s.status==='VANISHED');
+  need(!vanished.length,'Grid draft dropped features of separations the selected grid can hold: '+vanished.map(s=>s.id+' (a feature missing on '+s.absent+' cell lines)').join(', ')+'; the features fit, so the loss is ownership or placement (for example a thin ring inside one material with no ink role): fix the observation or layout and run again');
   need(!lost.length,'Grid draft merged separations the selected grid can hold: '+lost.map(s=>s.id+' (kept on '+s.separated+' of '+(s.separated+s.merged)+' cell lines)').join(', ')+'; conversion lost them, so return to line-plane layout and run again');
   for(const t of separationFindings(manifest))need((review.findings??[]).some(f=>f.id===t.id),'Separation finding '+t.id+' must stay in the review');
   for(const t of shadeToneFindings(manifest))need((review.findings??[]).some(f=>f.id===t.id),'Shade-tone finding '+t.id+' must stay in the review');
