@@ -136,6 +136,10 @@ if(require.main===module){
   const contract={scale:3,eyePolicy:{visibility:'visible',eyes:[{name:'left',rect:[6,10,12,6]}]},stageChecks:{stages:[0,0,0,{selection:{separations:[across],selectedId:'c',candidates:[{id:'c',grid:{cell:3,origin:[0,0]}}]}}]}};
   const p=m.decisionPacket(contract,b);assert.equal(p.missingSides,0);assert.deepEqual(p.pairs.map(q=>q.verdict),[m.measure(b,across,g).verdict]);
   assert.match(m.packetMarkdown(p),/eye-left above \| COVERED/);
+  assert.equal(p.pairs[0].verdict,'LIMIT');assert.equal(p.pairs[0].polarity,'light-gap');
+  const fc=p.pairs[0].fitsAtCell;assert(fc<3);
+  if(12<=8*fc){const [bx,by,bw,bh]=p.crop.box;assert.deepEqual([bw,bh],[8*fc,8*fc]);assert(bx<=6&&by<=3&&bx+bw>=18&&by+bh>=13,'crop holds the pair window');assert.match(m.packetMarkdown(p),/Crop option: source box/);}
+  else{assert.equal(p.crop.box,null);assert.match(m.packetMarkdown(p),/Crop option: none/);}
  });
  test('design execution reads stage three snapshot',()=>assert.equal(gate.assertExecution(make(),'measured',{sampling:'measured-cell-centers'}).status,'MATCH'));
  test('failed capacity blocks production before artifact creation',()=>{

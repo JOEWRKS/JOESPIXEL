@@ -191,17 +191,27 @@ function decisionPacket(contract,source){
  const chosen=(sel?.candidates??[]).find(c=>c.id===sel.selectedId)??sel?.candidates?.[0];
  const grid={cell:chosen?.grid?.cell??contract.scale,origin:chosen?.grid?.origin??[0,0]};
  const pairs=seps.map(s=>{const r=measure(source,s,grid),fit=r.verdict==='LIMIT'?suggestCell(source,s,grid):null;
-  return {id:s.id,observation:s.observation,window:s.window,axis:s.axis,verdict:r.verdict,heldShare:r.heldShare,gapPx:r.gapPx,
+  return {id:s.id,observation:s.observation,window:s.window,axis:s.axis,polarity:s.polarity??'light-gap',verdict:r.verdict,heldShare:r.heldShare,gapPx:r.gapPx,
    sourceTouching:fit?.sourceTouching??null,fitsAtCell:fit?.cell??null,fitsAtNative:fit?.native??null};});
  const sides=coverage(source,coverageRegions(contract),seps,grid);
  const limits=pairs.filter(p=>p.verdict==='LIMIT').map(p=>p.id);
- return {version:1,grid,native:[source.width/grid.cell,source.height/grid.cell],pairs,sides,missingSides:sides.filter(s=>s.status==='MISSING').length,
+ // Crop: the same native size over a smaller source box gives a finer cell. The box is the
+ // coarsest cell that holds every LIMIT pair that is not touching in the source, centred on
+ // their windows; it is offered only if all of those windows fit inside it.
+ const native=[contract.width??source.width/grid.cell,contract.height??source.height/grid.cell],open=pairs.filter(p=>p.verdict==='LIMIT'&&p.fitsAtCell&&!p.sourceTouching);
+ let crop=null;if(open.length){const fc=Math.min(...open.map(p=>p.fitsAtCell)),cw=native[0]*fc,ch=native[1]*fc;
+  const x0=Math.min(...open.map(p=>p.window[0])),y0=Math.min(...open.map(p=>p.window[1])),x1=Math.max(...open.map(p=>p.window[0]+p.window[2])),y1=Math.max(...open.map(p=>p.window[1]+p.window[3]));
+  if(x1-x0<=cw&&y1-y0<=ch&&cw<=source.width&&ch<=source.height){const bx=Math.max(0,Math.min(source.width-cw,Math.round((x0+x1-cw)/2))),by=Math.max(0,Math.min(source.height-ch,Math.round((y0+y1-ch)/2)));
+   crop={cell:fc,box:[bx,by,cw,ch],holds:open.map(p=>p.id),stillTouching:pairs.filter(p=>p.verdict==='LIMIT'&&p.sourceTouching).map(p=>p.id)};}
+  else crop={cell:fc,box:null,holds:[],note:'the LIMIT pairs are too far apart for one crop at this native size'};}
+ return {version:1,grid,native:[source.width/grid.cell,source.height/grid.cell],pairs,crop,sides,missingSides:sides.filter(s=>s.status==='MISSING').length,
   unverified:pairs.filter(p=>p.verdict==='UNVERIFIED').map(p=>p.id),limits,
   acceptance:limits.length?{field:'stageChecks.stages[3].selection.acceptedSeparationLimits',ids:limits,note:'one user sentence accepting these merges at this grid; any other answer (another grid, a crop, a proportion change) changes the contract instead'}:null};
 }
 function packetMarkdown(p){
- const L=['# Separation decision at '+p.native.join('x')+' (cell '+p.grid.cell+'px)','','| Pair | Verdict | Gap median px | Held | Keeps apart at | Source touches |','|---|---|---|---|---|---|'];
- for(const q of p.pairs)L.push(`| ${q.id} | ${q.verdict} | ${q.gapPx?.median??'-'} | ${q.heldShare} | ${q.fitsAtNative?q.fitsAtNative.join('x')+' (cell '+q.fitsAtCell+')':'-'} | ${q.sourceTouching===null?'-':q.sourceTouching?'yes':'no'} |`);
+ const L=['# Separation decision at '+p.native.join('x')+' (cell '+p.grid.cell+'px)','','| Pair | Gap | Verdict | Gap median px | Held | Keeps apart at | Source touches |','|---|---|---|---|---|---|---|'];
+ for(const q of p.pairs)L.push(`| ${q.id} | ${q.polarity==='dark-gap'?'dark':'light'} | ${q.verdict} | ${q.gapPx?.median??'-'} | ${q.heldShare} | ${q.fitsAtNative?q.fitsAtNative.join('x')+' (cell '+q.fitsAtCell+')':'-'} | ${q.sourceTouching===null?'-':q.sourceTouching?'yes':'no'} |`);
+ if(p.crop)L.push('',p.crop.box?`Crop option: source box ${p.crop.box.join(',')} at the same native size (cell ${p.crop.cell}) keeps ${p.crop.holds.join(', ')} apart`+(p.crop.stillTouching.length?`; ${p.crop.stillTouching.join(', ')} touch in the source and stay merged.`:'.'):'Crop option: none; '+p.crop.note+'.');
  L.push('','| Region side | Status | Band | Covered by |','|---|---|---|---|');
  for(const s of p.sides)L.push(`| ${s.region} ${s.side} | ${s.status} | ${s.band.join(',')} | ${s.coveredBy.join(', ')||'-'} |`);
  L.push('');
