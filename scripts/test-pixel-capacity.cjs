@@ -103,6 +103,13 @@ if(require.main===module){
   const kept=m.survival(src,draft([0,3]),sep,g),merged=m.survival(src,draft([0,1,2,3]),sep,g),gone=m.survival(src,draft([0]),sep,g);
   assert.equal(kept.survivedShare,1);assert.equal(merged.survivedShare,0);assert.equal(gone.survivedShare,null);assert(gone.absent>0);
  });
+ test('dark-gap polarity measures a dark notch between light parts like a light gap',()=>{
+  const m=require('./separation-capacity.cjs'),src=PNG.sync.read(fs.readFileSync(barSource(4).path)),inv=new PNG({width:12,height:12});
+  for(let i=0;i<src.data.length;i+=4){inv.data[i]=255-src.data[i];inv.data[i+1]=255-src.data[i+1];inv.data[i+2]=255-src.data[i+2];inv.data[i+3]=255;}
+  const light=m.measure(src,sep,{cell:3}),dark=m.measure(inv,{...sep,polarity:'dark-gap'},{cell:3});
+  assert.equal(dark.verdict,light.verdict);assert.equal(dark.heldShare,light.heldShare);
+  assert.throws(()=>m.assertSeparation({...sep,polarity:'grey'}),/polarity/);
+ });
  test('coverage requires a declared separation on each side with a dark neighbour',()=>{
   // 24x24, cell 3: a dark eye box rows 10-15 cols 6-17, a brow bar rows 5-7 above it; nothing else.
   const m=require('./separation-capacity.cjs'),b=new PNG({width:24,height:24});b.data.fill(255);

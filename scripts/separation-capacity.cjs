@@ -20,6 +20,8 @@
 // REQUEST: {"version":1,"separations":[{"id","observation","window":[x,y,w,h],"axis":"vertical"|"horizontal"}]}
 //   window: source rectangle that holds both features and the gap between them.
 //   axis: direction you cross from one feature to the other ("vertical" = stacked features).
+//   polarity (optional): "light-gap" (default; a light gap between dark features) or "dark-gap"
+//   (a dark gap between light features, e.g. the notch between two star arms).
 const fs=require('node:fs');
 
 const FITS_SHARE=0.75,MIN_CONTRAST=40;
@@ -28,12 +30,15 @@ const text=v=>typeof v==='string'&&v.trim().length>0;
 function assertSeparation(s){
  if(!text(s?.id)||!text(s.observation))throw Error('Separation needs id and observation');
  if(!['vertical','horizontal'].includes(s.axis))throw Error('Separation axis must be vertical or horizontal: '+s.id);
+ if(s.polarity!==undefined&&!['light-gap','dark-gap'].includes(s.polarity))throw Error('Separation polarity must be light-gap or dark-gap: '+s.id);
  if(!Array.isArray(s.window)||s.window.length!==4||!s.window.every(Number.isSafeInteger)||s.window[2]<2||s.window[3]<2||s.window[0]<0||s.window[1]<0)throw Error('Separation window must be integer [x,y,w,h]: '+s.id);
 }
 
-function luminance(source){
- const out=new Float64Array(source.width*source.height);
- for(let p=0;p<out.length;p++){const i=p*4;out[p]=source.data[i+3]<128?255:(source.data[i]*299+source.data[i+1]*587+source.data[i+2]*114)/1000;}
+// polarity "dark-gap": the gap is darker than the two features (the notch between two star arms,
+// a shadow between two light buttons). The luminance is inverted, so the same rule applies.
+function luminance(source,polarity){
+ const out=new Float64Array(source.width*source.height),dark=polarity==='dark-gap';
+ for(let p=0;p<out.length;p++){const i=p*4,l=source.data[i+3]<128?255:(source.data[i]*299+source.data[i+1]*587+source.data[i+2]*114)/1000;out[p]=dark?255-l:l;}
  return out;
 }
 
@@ -79,7 +84,7 @@ function measureWindow(lum,width,height,{window,axis},{cell,origin}){
 function measure(source,separation,grid){
  assertSeparation(separation);
  if(!Number.isSafeInteger(grid?.cell)||grid.cell<1)throw Error('Separation measurement needs the candidate cell');
- const origin=grid.origin??[0,0],lum=luminance(source),half=Math.ceil(grid.cell/2),[x,y,w,h]=separation.window,v=separation.axis==='vertical';
+ const origin=grid.origin??[0,0],lum=luminance(source,separation.polarity),half=Math.ceil(grid.cell/2),[x,y,w,h]=separation.window,v=separation.axis==='vertical';
  const variants=[[x,y,w,h],v?[x-half,y,w,h]:[x,y-half,w,h],v?[x+half,y,w,h]:[x,y+half,w,h],v?[x,y-half,w,h+2*half]:[x-half,y,w+2*half,h]]
   .filter(([a,b,c,d])=>a>=0&&b>=0&&a+c<=source.width&&b+d<=source.height);
  const results=variants.map(win=>measureWindow(lum,source.width,source.height,{...separation,window:win},{cell:grid.cell,origin}));
@@ -98,7 +103,7 @@ function measure(source,separation,grid){
 // pair that merges here was lost by conversion, not by capacity.
 function survival(source,native,separation,grid){
  assertSeparation(separation);
- const cell=grid.cell,origin=grid.origin??[0,0],lum=luminance(source),[x0,y0,w,h]=separation.window,vertical=separation.axis==='vertical';
+ const cell=grid.cell,origin=grid.origin??[0,0],lum=luminance(source,separation.polarity),[x0,y0,w,h]=separation.window,vertical=separation.axis==='vertical';
  const base=measureWindow(lum,source.width,source.height,separation,{cell,origin});
  const lines=vertical?w:h,len=vertical?h:w,start=vertical?y0:x0,perp0=vertical?x0:y0,feat=new Map();
  for(let k=0;k<lines;k++){
@@ -107,7 +112,7 @@ function survival(source,native,separation,grid){
   let r=1;for(let q=2;q<runs.length;q++)if(runs[q][0]-runs[q-1][1]>runs[r][0]-runs[r-1][1])r=q;
   feat.set(perp0+k,[start+runs[r-1][0],start+runs[r-1][1],start+runs[r][0],start+runs[r][1]]);
  }
- const cut=(base.darkMean+base.lightMean)/2,nl=luminance(native),po=vertical?origin[0]:origin[1],ao=vertical?origin[1]:origin[0],med=v=>{const t=[...v].sort((p,q)=>p-q);return t[Math.floor(t.length/2)];};
+ const cut=(base.darkMean+base.lightMean)/2,nl=luminance(native,separation.polarity),po=vertical?origin[0]:origin[1],ao=vertical?origin[1]:origin[0],med=v=>{const t=[...v].sort((p,q)=>p-q);return t[Math.floor(t.length/2)];};
  const p0=Math.floor((perp0-po)/cell),p1=Math.ceil((perp0+lines-po)/cell);
  let separated=0,merged=0,absent=0,counted=0;
  for(let j=p0;j<p1;j++){

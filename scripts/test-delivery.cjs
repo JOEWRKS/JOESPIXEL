@@ -106,6 +106,9 @@ test('a reported shade tone must stay in the review findings before lock',()=>{c
 test('a separation the grid can hold but the draft merged blocks lock',()=>{const f=prepared();const runPath=path.join(f.run,'run.json'),m=JSON.parse(fs.readFileSync(runPath));
  m.separationSurvival=[{id:'brow-lash',sourceVerdict:'FITS',status:'LOST',survivedShare:0.2,separated:1,merged:4,absent:0}];fs.writeFileSync(runPath,JSON.stringify(m));
  assert.throws(()=>lock(f),/merged separations the selected grid can hold: brow-lash/);assert(!fs.existsSync(path.join(f.run,'locked-draft')));});
+test('features that fit the grid but vanished from the draft block lock',()=>{const f=prepared();const runPath=path.join(f.run,'run.json'),m=JSON.parse(fs.readFileSync(runPath));
+ m.separationSurvival=[{id:'rivet',sourceVerdict:'FITS',status:'VANISHED',survivedShare:null,separated:0,merged:0,absent:2}];fs.writeFileSync(runPath,JSON.stringify(m));
+ assert.throws(()=>lock(f),/dropped features of separations the selected grid can hold: rivet/);assert(!fs.existsSync(path.join(f.run,'locked-draft')));});
 test('a user-accepted capacity limit must stay named in the review',()=>{const f=prepared();const runPath=path.join(f.run,'run.json'),m=JSON.parse(fs.readFileSync(runPath));
  m.separationSurvival=[{id:'moustache-mouth',sourceVerdict:'LIMIT',status:'ACCEPTED_LIMIT',survivedShare:0,separated:0,merged:5,absent:0}];fs.writeFileSync(runPath,JSON.stringify(m));
  assert.throws(()=>lock(f),/Separation finding separation-limit@moustache-mouth/);});
