@@ -10,7 +10,7 @@ const hash=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 const observation='Synthetic geometry fixture; not visual approval.';
 const pass=()=>({status:'PASS',observation});
 let sequence=0,passed=0;
-function fixture({sourceImage=null,paletteColors=['#FFFFFF','#222222'],formPolicy=null,materialRegions=[],outlinePolicy=null,outlineDecision=null}={}) {
+function fixture({sourceImage=null,paletteColors=['#FFFFFF','#222222'],formPolicy=null,materialRegions=[],outlinePolicy=null,outlineDecision=null,separations=null}={}) {
   const dir=path.join(root,String(++sequence));fs.mkdirSync(dir);
   const save=(name,value)=>{const file=path.join(dir,name),bytes=Buffer.isBuffer(value)?value:Buffer.from(JSON.stringify(value));fs.writeFileSync(file,bytes);return{path:file,sha256:hash(bytes)};};
   const source=sourceImage??new PNG({width:24,height:24});
@@ -28,6 +28,10 @@ function fixture({sourceImage=null,paletteColors=['#FFFFFF','#222222'],formPolic
     gridPlacement:{mode:'fixed-asset-grid',canvas:grid.canvas,cell:4,origin:[0,0],sourceSha256:sourceAsset.sha256},
     sourceToNative:{scaleX:0.25,scaleY:0.25,offsetX:0,offsetY:0},features:[{id:'marker',sourceObservation:observation,criterion:'Preserve square shape.'}],...(outlinePolicy?{outlinePolicy,outlineDecision}:{})};
   const ledger=fixtureSixLedger(sourceAsset,paletteAsset,sourceAsset,grid);ledger.version=3;
+  if(separations){const sel=ledger.stages[1].selection,sc=require('./separation-capacity.cjs');sel.separations=separations;delete sel.noSeparationReason;
+   for(const cand of sel.candidates)cand.separations=separations.map(sep=>sc.measure(source,sep,cand.grid));
+   const limits=separations.filter(sep=>sel.candidates.some(cand=>sc.measure(source,sep,cand.grid).verdict!=='FITS')).map(sep=>sep.id);
+   if(limits.length)sel.acceptedSeparationLimits={userRequest:observation,ids:limits};}
   ledger.stages[0].execution={version:1,route:'fixed-asset-grid',sampling:'source-region-area',operations:['eyePolicy',...(formPolicy?['formPolicy']:[]),...(outlinePolicy?['outlinePolicy']:[]),'materialPlan'],fixedGridUserRequest:observation};
   delete ledger.stages[2].executionOptions;
   const assignment={...structuredClone(ledger.stages[2]),name:'material-assignment',input:sourceAsset,output:sourceAsset,checks:Object.fromEntries(g.ASSIGNMENT_CHECKS.map(k=>[k,pass()])),executionOptions:g.executionOptions('fixed-asset-grid',c),assignment:{plan:materialPlan,map}};
@@ -79,7 +83,9 @@ test('prepare accepts required forms on joint-source-band without the legacy out
  const formPolicy={version:1,placement:'source-path',features:[{name:'observed seam',kind:'stroke',priority:'required',sourceRegion:[13,17,22,10],color:'#795B59',samples:[[121,91,89]],contextSamples:[[244,211,183]],observation,curve:{version:1,axis:'y',observation,landmarks:[{name:'start',kind:'endpoint',sourceRegion:[15,19,5,6]},{name:'end',kind:'endpoint',sourceRegion:[28,19,5,6]}]}}]};
  const outlinePolicy={version:1,layout:'joint-source-band',width:1,background:'#FFFFFF',backgroundTolerance:10,colors:['#432443'],sourceStrokeColors:['#432443'],sourceInkRoles:[{name:'fixture contour',kind:'stroke',color:'#432443',paletteColors:['#432443'],observation}],curveFlow:{version:1,method:'anchored-source-curve'}};
  assert.equal(outlinePolicy.mode,undefined);
- const f=prepared(fixture({sourceImage:source,paletteColors:['#FFFFFF','#432443','#F4D3B7','#795B59'],formPolicy,outlinePolicy,outlineDecision:{mode:'continuous',width:1,colorPolicy:'darker-local-material'}}));
+ // The seam sits inside the contour box, so its top, left and right sides have a dark neighbour.
+ const separations=[{id:'contour-seam-top',observation,window:[14,6,20,18],axis:'vertical'},{id:'contour-seam-left',observation,window:[6,18,12,6],axis:'horizontal'},{id:'seam-contour-right',observation,window:[30,18,12,6],axis:'horizontal'}];
+ const f=prepared(fixture({separations,sourceImage:source,paletteColors:['#FFFFFF','#432443','#F4D3B7','#795B59'],formPolicy,outlinePolicy,outlineDecision:{mode:'continuous',width:1,colorPolicy:'darker-local-material'}}));
  const run=JSON.parse(fs.readFileSync(path.join(f.run,'run.json')));
  assert.deepEqual(run.formReport.unresolved,[]);assert.equal(run.outlineReport.method,'joint-source-band');
  const pal=b.parsePalette({colors:['#FFFFFF','#432443','#F4D3B7','#795B59']}),eye={version:1,visibility:'not-visible',observation};

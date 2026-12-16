@@ -158,7 +158,12 @@ const SIDES={
 // the coloured core) counts as one dark run; otherwise ink-gold-ink would read as two neighbours.
 function coverageRegions(contract){
  const eyes=contract.eyePolicy?.visibility==='visible'?(contract.eyePolicy.eyes??[]).map(e=>({name:'eye-'+e.name,rect:e.rect})):[];
- const forms=(contract.formPolicy?.features??[]).filter(f=>['mouth','nose'].includes(f.name)&&Array.isArray(f.sourceRegion)).map(f=>({name:f.name,rect:f.sourceRegion}));
+ // Every formPolicy line with a source region is covered, whatever it is called (a mouth named
+ // "frown" or "smile" too). The stage-4 mouthRegion covers a mouth with no formPolicy line, such
+ // as one hidden under a moustache, unless a formPolicy region already has the same rect.
+ const forms=(contract.formPolicy?.features??[]).filter(f=>Array.isArray(f.sourceRegion)).map(f=>({name:f.name,rect:f.sourceRegion}));
+ const mouth=contract.stageChecks?.stages?.[3]?.selection?.mouthRegion;
+ if(Array.isArray(mouth)&&!forms.some(f=>f.rect.join()===mouth.join()))forms.push({name:'mouth-region',rect:mouth});
  const overlays=[];(contract.outlinePolicy?.overlayObjects??[]).forEach(o=>(o.paths??[]).forEach((p,pi)=>{
   if(!p.closed||!Array.isArray(p.points)||p.points.length<3||!(o.width>0))return;const h=o.width/2,xs=p.points.map(q=>q[0]),ys=p.points.map(q=>q[1]);
   const x0=Math.floor(Math.min(...xs)-h),y0=Math.floor(Math.min(...ys)-h);

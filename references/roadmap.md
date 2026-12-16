@@ -58,7 +58,7 @@ Three prototypes were run on the recorded img1/3/4 contracts. The pairs and cont
 | Sliding windows, 3 cells wide, along each side | 45–48% UNVERIFIED in img1/3. Found nothing for img3's two pairs. Every window over the img4 eye-to-eye control was LIMIT: a wide window picks up whichever gap is narrowest, not the intended pair |
 | Dark-component pairs closer than 1.5 cells | Depends on the threshold: three settings gave three different pair sets. At the Otsu cut, hair, brow and lash join into one component. With erosion, img3's left pair and img4's moustache vanish |
 
-Which two dark runs form a pair is a matter of meaning ("brow" and "lash"), and pixels alone do not fix it. So R1 keeps the declaration and closes the gap instead: a missing side must be measured empty, not explained. Limit: a region that is never declared (img4 has no mouth region) is not covered.
+Which two dark runs form a pair is a matter of meaning ("brow" and "lash"), and pixels alone do not fix it. So R1 keeps the declaration and closes the gap instead: a missing side must be measured empty, not explained. Limit closed (2026-12-16): coverage took only regions named mouth or nose, so the knight's `frown` and the mechanic's `smile` were skipped, and img4 had no mouth region at all. Now every `formPolicy` region is covered, and visible eyes require `selection.mouthRegion`. On img4 the mouth region's top side is MISSING until moustache-mouth is declared. The adopted frown and smile have four EMPTY sides.
 
 ## 4. Do not repeat
 

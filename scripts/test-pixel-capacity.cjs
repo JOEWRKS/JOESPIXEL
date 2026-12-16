@@ -110,6 +110,18 @@ if(require.main===module){
   assert.equal(dark.verdict,light.verdict);assert.equal(dark.heldShare,light.heldShare);
   assert.throws(()=>m.assertSeparation({...sep,polarity:'grey'}),/polarity/);
  });
+ test('every formPolicy region and the stage-4 mouthRegion are covered; visible eyes need a mouthRegion',()=>{
+  const m=require('./separation-capacity.cjs'),w=require('./run-pixel-workflow.cjs');
+  const sel={separations:[],selectedId:'c',candidates:[{id:'c',grid:{cell:3,origin:[0,0]}}]},stages=[0,0,0,{selection:sel}];
+  const contract={scale:3,eyePolicy:{visibility:'visible',eyes:[{name:'left',rect:[2,2,4,4]}]},formPolicy:{features:[{name:'frown',sourceRegion:[4,14,8,3]}]},stageChecks:{stages}};
+  assert.deepEqual(m.coverageRegions(contract).map(r=>r.name),['eye-left','frown'],'a mouth named frown is covered');
+  sel.mouthRegion=[4,14,8,3];assert.deepEqual(m.coverageRegions(contract).map(r=>r.name),['eye-left','frown'],'same rect is not counted twice');
+  sel.mouthRegion=[6,18,6,3];assert.deepEqual(m.coverageRegions(contract).map(r=>r.name),['eye-left','frown','mouth-region']);
+  const blank=new PNG({width:24,height:24});blank.data.fill(255);
+  delete sel.mouthRegion;assert.throws(()=>w.separationCoverageGate(contract,blank),/mouthRegion/);
+  sel.mouthRegion=[6,18,6,3];w.separationCoverageGate(contract,blank);
+  w.separationCoverageGate({...contract,eyePolicy:{visibility:'not-visible'}},blank);
+ });
  test('a lens rim is a coverage region and counts as one dark line',()=>{
   // 48x48, cell 4: a square rim (ink 1px, gold 2px, ink 1px) around [12,12]-[35,35]; optionally a dark bar right of it.
   const m=require('./separation-capacity.cjs'),img=bar=>{const b=new PNG({width:48,height:48});b.data.fill(255);

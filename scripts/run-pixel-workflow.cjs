@@ -56,6 +56,8 @@ function sourceGate(contract, PNG) {
 function separationCoverageGate(contract,source){
   const sel=contract.stageChecks?.stages?.[3]?.selection;if(!sel)return;
   const m=require('./separation-capacity.cjs'),chosen=(sel.candidates??[]).find(c=>c.id===sel.selectedId);
+  const mr=sel.mouthRegion;
+  need(contract.eyePolicy?.visibility!=='visible'||Array.isArray(mr)&&mr.length===4&&mr.every(Number.isFinite)&&mr[2]>0&&mr[3]>0,'Stage 4 needs selection.mouthRegion [x,y,w,h]: the source rect of the mouth, or of where it is hidden (under a moustache or a mask). Its four sides are covered like an eye');
   const rows=m.coverage(source,m.coverageRegions(contract),sel.separations??[],{cell:contract.scale,origin:chosen?.grid?.origin??[0,0]});
   const missing=rows.filter(r=>r.status==='MISSING');
   need(!missing.length,'Stage 4 separation inventory skips neighbours: '+missing.map(r=>r.region+' '+r.side+' (band '+r.band.join(',')+', '+r.axis+')').join('; ')+'. Declare a separation across each side, then run separation-capacity.cjs --packet and ask the user once about every LIMIT');
@@ -234,7 +236,7 @@ function verify(runDir,PNG) {
   need(PNG.sync.read(fs.readFileSync(receipt.native.path)).data.equals(native.data) && PNG.sync.read(fs.readFileSync(receipt.expanded.path)).data.equals(expanded.data),'Delivery raster differs from locked draft');
   return{status:'READY_FOR_USER_REVIEW',receiptValid:true,userAcceptance:'NOT_ASSESSED',draftPreservation:{status:'PASS',changedNativePixels:0,changedDisplayPixels:0},strokeAudit,native:receipt.native.path,expanded:receipt.expanded.path};
 }
-module.exports={prepare,lock,finalize,verify};
+module.exports={prepare,lock,finalize,verify,separationCoverageGate};
 if(require.main===module){try{
   const {PNG}=require(require.resolve('pngjs',{paths:[__dirname,process.cwd()]}));
   const [mode,a,b]=process.argv.slice(2);let result;
