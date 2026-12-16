@@ -153,14 +153,28 @@ const SIDES={
  below:{axis:'vertical',band:([x,y,w,h],c)=>[x,y+h-c,w,3*c],crosses:([x,y,w,h],[a,b,ww,hh])=>b<y+h&&b+hh>y+h&&a<x+w&&a+ww>x},
  left:{axis:'horizontal',band:([x,y,,h],c)=>[x-2*c,y,3*c,h],crosses:([x,y,,h],[a,b,ww,hh])=>a<x&&a+ww>x&&b<y+h&&b+hh>y},
  right:{axis:'horizontal',band:([x,y,w,h],c)=>[x+w-c,y,3*c,h],crosses:([x,y,w,h],[a,b,ww,hh])=>a<x+w&&a+ww>x+w&&b<y+h&&b+hh>y}};
+// A closed overlayObjects path (a lens rim) is a region too: its rect is the path's box grown by
+// half the object width. The rim is drawn as one line, so in its bands the whole rim (ink edges and
+// the coloured core) counts as one dark run; otherwise ink-gold-ink would read as two neighbours.
 function coverageRegions(contract){
  const eyes=contract.eyePolicy?.visibility==='visible'?(contract.eyePolicy.eyes??[]).map(e=>({name:'eye-'+e.name,rect:e.rect})):[];
  const forms=(contract.formPolicy?.features??[]).filter(f=>['mouth','nose'].includes(f.name)&&Array.isArray(f.sourceRegion)).map(f=>({name:f.name,rect:f.sourceRegion}));
- return [...eyes,...forms].filter(r=>Array.isArray(r.rect)&&r.rect.length===4);
+ const overlays=[];(contract.outlinePolicy?.overlayObjects??[]).forEach(o=>(o.paths??[]).forEach((p,pi)=>{
+  if(!p.closed||!Array.isArray(p.points)||p.points.length<3||!(o.width>0))return;const h=o.width/2,xs=p.points.map(q=>q[0]),ys=p.points.map(q=>q[1]);
+  const x0=Math.floor(Math.min(...xs)-h),y0=Math.floor(Math.min(...ys)-h);
+  overlays.push({name:'overlay-'+o.material+'-'+pi,rect:[x0,y0,Math.ceil(Math.max(...xs)+h)-x0,Math.ceil(Math.max(...ys)+h)-y0],rim:{width:o.width,points:p.points}});}));
+ return [...eyes,...forms,...overlays].filter(r=>Array.isArray(r.rect)&&r.rect.length===4);
+}
+function solidRims(lum,w,h,rims){
+ const out=Float64Array.from(lum),dist=(px,py,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((px-a[0])*dx+(py-a[1])*dy)/L));return Math.hypot(px-a[0]-t*dx,py-a[1]-t*dy);};
+ for(const r of rims){const pts=r.points,segs=pts.map((q,i)=>[q,pts[(i+1)%pts.length]]),hw=r.width/2,xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1]);
+  for(let y=Math.max(0,Math.floor(Math.min(...ys)-hw));y<=Math.min(h-1,Math.ceil(Math.max(...ys)+hw));y++)for(let x=Math.max(0,Math.floor(Math.min(...xs)-hw));x<=Math.min(w-1,Math.ceil(Math.max(...xs)+hw));x++)
+   if(segs.some(([a,b])=>dist(x+.5,y+.5,a,b)<=hw))out[y*w+x]=0;}
+ return out;
 }
 function coverage(source,regions,separations,grid){
- const lum=luminance(source),cell=grid.cell,origin=grid.origin??[0,0],rows=[];
- for(const r of regions)for(const [side,d] of Object.entries(SIDES)){
+ const raw=luminance(source),rims=regions.filter(r=>r.rim).map(r=>r.rim),solid=rims.length?solidRims(raw,source.width,source.height,rims):raw,cell=grid.cell,origin=grid.origin??[0,0],rows=[];
+ for(const r of regions)for(const [side,d] of Object.entries(SIDES)){const lum=r.rim?solid:raw;
   let [bx,by,bw,bh]=d.band(r.rect,cell);const x1=Math.min(source.width,bx+bw),y1=Math.min(source.height,by+bh);bx=Math.max(0,bx);by=Math.max(0,by);bw=x1-bx;bh=y1-by;
   const band=[bx,by,bw,bh];let neighbour=false,crossing=0;
   if(bw>=2&&bh>=2){const m=measureWindow(lum,source.width,source.height,{window:band,axis:d.axis},{cell,origin});crossing=m.crossingScanlines;neighbour=m.contrast>=MIN_CONTRAST&&crossing>=Math.max(3,Math.ceil(cell/2));}

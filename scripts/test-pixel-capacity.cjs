@@ -110,6 +110,18 @@ if(require.main===module){
   assert.equal(dark.verdict,light.verdict);assert.equal(dark.heldShare,light.heldShare);
   assert.throws(()=>m.assertSeparation({...sep,polarity:'grey'}),/polarity/);
  });
+ test('a lens rim is a coverage region and counts as one dark line',()=>{
+  // 48x48, cell 4: a square rim (ink 1px, gold 2px, ink 1px) around [12,12]-[35,35]; optionally a dark bar right of it.
+  const m=require('./separation-capacity.cjs'),img=bar=>{const b=new PNG({width:48,height:48});b.data.fill(255);
+   for(let y=0;y<48;y++)for(let x=0;x<48;x++){const d=Math.min(Math.abs(x-12),Math.abs(x-35),Math.abs(y-12),Math.abs(y-35)),inBox=x>=10&&x<=37&&y>=10&&y<=37,ring=inBox&&!(x>=14&&x<=33&&y>=14&&y<=33);
+    if(ring)b.data.set(d===2||x===10||x===37||y===10||y===37||x===14||x===33||y===14||y===33?[20,20,20,255]:[218,173,98,255],(y*48+x)*4);
+    if(bar&&x>=40&&x<42&&y>=14&&y<34)b.data.set([20,20,20,255],(y*48+x)*4);}return b;};
+  const contract={outlinePolicy:{overlayObjects:[{material:'gold',color:'#DAAD62',width:5,paths:[{points:[[12,12],[35,12],[35,35],[12,35]],closed:true}],observation:'x'}]}};
+  const regions=m.coverageRegions(contract);assert.equal(regions.length,1);assert.equal(regions[0].name,'overlay-gold-0');
+  const plain=m.coverage(img(false),regions,[],{cell:4});assert.deepEqual(plain.map(r=>r.status),['EMPTY','EMPTY','EMPTY','EMPTY'],'ink-gold-ink alone is one line, not two neighbours');
+  const withBar=m.coverage(img(true),regions,[],{cell:4});assert.equal(withBar.find(r=>r.side==='right').status,'MISSING');
+  const covered=m.coverage(img(true),regions,[{id:'rim-bar',axis:'horizontal',window:[30,16,14,12]}],{cell:4});assert.equal(covered.find(r=>r.side==='right').status,'COVERED');
+ });
  test('coverage requires a declared separation on each side with a dark neighbour',()=>{
   // 24x24, cell 3: a dark eye box rows 10-15 cols 6-17, a brow bar rows 5-7 above it; nothing else.
   const m=require('./separation-capacity.cjs'),b=new PNG({width:24,height:24});b.data.fill(255);
