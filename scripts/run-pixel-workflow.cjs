@@ -145,7 +145,7 @@ function lock(runDir, reviewPath, PNG) {
   const review=read(reviewPath);
   const lost=(manifest.separationSurvival??[]).filter(s=>s.status==='LOST');
   const vanished=(manifest.separationSurvival??[]).filter(s=>s.status==='VANISHED');
-  need(!vanished.length,'Grid draft dropped features of separations the selected grid can hold: '+vanished.map(s=>s.id+' (a feature missing on '+s.absent+' cell lines)').join(', ')+'; the features fit, so the loss is ownership or placement (for example a thin ring inside one material with no ink role): fix the observation or layout and run again');
+  need(!vanished.length,'Grid draft dropped features of separations the selected grid can hold: '+vanished.map(s=>s.id+' (a feature missing on '+s.absent+' cell lines)').join(', ')+'; the features fit, so the loss is ownership: re-derive the material regions with derive-material-regions.cjs (a plan from an older derivation can hand a thin ring to the surrounding fill), add lineMarks on the line material for a thin mark that is still missing, then run again');
   need(!lost.length,'Grid draft merged separations the selected grid can hold: '+lost.map(s=>s.id+' (kept on '+s.separated+' of '+(s.separated+s.merged)+' cell lines)').join(', ')+'; conversion lost them, so return to line-plane layout and run again');
   for(const t of separationFindings(manifest))need((review.findings??[]).some(f=>f.id===t.id),'Separation finding '+t.id+' must stay in the review');
   for(const t of shadeToneFindings(manifest))need((review.findings??[]).some(f=>f.id===t.id),'Shade-tone finding '+t.id+' must stay in the review');
