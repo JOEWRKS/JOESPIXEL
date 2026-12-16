@@ -56,9 +56,11 @@ function sourceGate(contract, PNG) {
 function separationCoverageGate(contract,source){
   const sel=contract.stageChecks?.stages?.[3]?.selection;if(!sel)return;
   const m=require('./separation-capacity.cjs'),chosen=(sel.candidates??[]).find(c=>c.id===sel.selectedId);
+  const rims=m.rimsOf(contract);
+  need(JSON.stringify(sel.separationRims??[])===JSON.stringify(rims),'Stage 4 selection.separationRims must equal the overlayObjects paths ('+rims.length+'), so separations measure each rim as one solid line; copy them from separation-capacity.rimsOf(contract)');
   const mr=sel.mouthRegion;
   need(contract.eyePolicy?.visibility!=='visible'||Array.isArray(mr)&&mr.length===4&&mr.every(Number.isFinite)&&mr[2]>0&&mr[3]>0,'Stage 4 needs selection.mouthRegion [x,y,w,h]: the source rect of the mouth, or of where it is hidden (under a moustache or a mask). Its four sides are covered like an eye');
-  const rows=m.coverage(source,m.coverageRegions(contract),sel.separations??[],{cell:contract.scale,origin:chosen?.grid?.origin??[0,0]});
+  const rows=m.coverage(m.solidSource(source,rims),m.coverageRegions(contract),sel.separations??[],{cell:contract.scale,origin:chosen?.grid?.origin??[0,0]});
   const missing=rows.filter(r=>r.status==='MISSING');
   need(!missing.length,'Stage 4 separation inventory skips neighbours: '+missing.map(r=>r.region+' '+r.side+' (band '+r.band.join(',')+', '+r.axis+')').join('; ')+'. Declare a separation across each side, then run separation-capacity.cjs --packet and ask the user once about every LIMIT');
 }
@@ -125,8 +127,8 @@ function shadeToneFindings(manifest){
 function separationSurvival(contract,source,saved){
   const sel=contract.stageChecks?.stages?.[3]?.selection,seps=sel?.separations??[];if(!seps.length)return [];
   const chosen=(sel.candidates??[]).find(c=>c.id===sel.selectedId),grid={cell:contract.scale,origin:chosen?.grid?.origin??[0,0]};
-  const m=require('./separation-capacity.cjs'),accepted=new Set(sel.acceptedSeparationLimits?.ids??[]);
-  return seps.map(sep=>{const verdict=m.measure(source,sep,grid).verdict,s=m.survival(source,saved,sep,grid);
+  const m=require('./separation-capacity.cjs'),accepted=new Set(sel.acceptedSeparationLimits?.ids??[]),rims=m.rimsOf(contract),src=m.solidSource(source,rims),nat=m.solidNative(saved,rims,grid);
+  return seps.map(sep=>{const verdict=m.measure(src,sep,grid).verdict,s=m.survival(src,nat,sep,grid);
     const status=s.survivedShare===null?(verdict==='FITS'&&s.absent>0&&s.absent*2>=s.cellLines?'VANISHED':'NOT_MEASURABLE'):verdict==='FITS'?(s.survivedShare<m.FITS_SHARE?'LOST':'KEPT'):accepted.has(sep.id)?'ACCEPTED_LIMIT':'LIMIT';
     return {id:sep.id,sourceVerdict:verdict,status,survivedShare:s.survivedShare,separated:s.separated,merged:s.merged,absent:s.absent};});
 }

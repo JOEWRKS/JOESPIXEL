@@ -121,6 +121,12 @@ if(require.main===module){
   delete sel.mouthRegion;assert.throws(()=>w.separationCoverageGate(contract,blank),/mouthRegion/);
   sel.mouthRegion=[6,18,6,3];w.separationCoverageGate(contract,blank);
   w.separationCoverageGate({...contract,eyePolicy:{visibility:'not-visible'}},blank);
+  const lens={...contract,outlinePolicy:{overlayObjects:[{material:'gold',color:'#DAAD62',width:2,paths:[{points:[[8,2],[14,2],[14,8],[8,8]],closed:true}],observation:'x'}]}};
+  assert.throws(()=>w.separationCoverageGate(lens,blank),/separationRims/);
+  sel.separationRims=m.rimsOf(lens);w.separationCoverageGate(lens,blank);delete sel.separationRims;
+  const solid=m.solidSource(blank,m.rimsOf(lens));assert.equal(solid.data[(2*24+10)*4],0);assert.equal(blank.data[(2*24+10)*4],255,'the source itself is not changed');
+  const nat=new PNG({width:8,height:8});nat.data.fill(255);nat.data.set([0xDA,0xAD,0x62,255],(0*8+4)*4);nat.data.set([0xDA,0xAD,0x62,255],(7*8+7)*4);
+  const sn=m.solidNative(nat,m.rimsOf(lens),{cell:3});assert.equal(sn.data[(0*8+4)*4],0,'rim-coloured cell on the path turns solid');assert.equal(sn.data[(7*8+7)*4],0xDA,'same colour away from the path stays');
  });
  test('a lens rim is a coverage region and counts as one dark line',()=>{
   // 48x48, cell 4: a square rim (ink 1px, gold 2px, ink 1px) around [12,12]-[35,35]; optionally a dark bar right of it.

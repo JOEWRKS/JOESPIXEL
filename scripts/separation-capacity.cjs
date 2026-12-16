@@ -12,6 +12,7 @@
 // separation - placement can still lose it later.
 //
 // node scripts/separation-capacity.cjs SOURCE.png REQUEST.json --cell 8 [--origin 0,0] [--suggest]
+//   REQUEST: {version:1, separations:[...], separationRims?:[...]} (separationRims: copy selection.separationRims)
 //   --suggest: for each LIMIT, the largest canvas-dividing cell at which it FITS (fitsAt).
 // node scripts/separation-capacity.cjs --packet CONTRACT.json [--out DIR]
 //   one decision table: pairs at the selected grid, fitsAt, sourceTouching, and side coverage.
@@ -177,6 +178,30 @@ function solidRims(lum,w,h,rims){
    if(segs.some(([a,b])=>dist(x+.5,y+.5,a,b)<=hw))out[y*w+x]=0;}
  return out;
 }
+// Every overlayObjects path (closed rims, bridges, temples) is drawn as one line, so separations
+// are measured with each path's band painted solid black: the rim is one dark feature, not an
+// ink-colour-ink sandwich. Stage 4 records these paths in selection.separationRims.
+function rimsOf(contract){
+ return (contract?.outlinePolicy?.overlayObjects??[]).flatMap(o=>(o.paths??[]).filter(p=>Array.isArray(p.points)&&p.points.length>=2&&o.width>0).map(p=>({width:o.width,closed:!!p.closed,points:p.points,color:o.color})));
+}
+function segsOf(r){const pts=r.points,s=[];for(let i=0;i+1<pts.length;i++)s.push([pts[i],pts[i+1]]);if(r.closed)s.push([pts.at(-1),pts[0]]);return s;}
+function segDist(px,py,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((px-a[0])*dx+(py-a[1])*dy)/L));return Math.hypot(px-a[0]-t*dx,py-a[1]-t*dy);}
+function solidSource(png,rims){
+ if(!rims?.length)return png;const out={width:png.width,height:png.height,data:Buffer.from(png.data)};
+ for(const r of rims){const segs=segsOf(r),hw=r.width/2,xs=r.points.map(q=>q[0]),ys=r.points.map(q=>q[1]);
+  for(let y=Math.max(0,Math.floor(Math.min(...ys)-hw));y<=Math.min(png.height-1,Math.ceil(Math.max(...ys)+hw));y++)for(let x=Math.max(0,Math.floor(Math.min(...xs)-hw));x<=Math.min(png.width-1,Math.ceil(Math.max(...xs)+hw));x++)
+   if(segs.some(([a,b])=>segDist(x+.5,y+.5,a,b)<=hw)){const i=(y*png.width+x)*4;out.data[i]=out.data[i+1]=out.data[i+2]=0;out.data[i+3]=255;}}
+ return out;
+}
+// On a draft the rim is a one-cell line in the object's colour; paint those cells black too.
+function solidNative(native,rims,grid){
+ if(!rims?.length)return native;const out={width:native.width,height:native.height,data:Buffer.from(native.data)};
+ const cell=grid.cell,[ox,oy]=grid.origin??[0,0];
+ for(const r of rims){const segs=segsOf(r),reach=r.width/2+cell,hex=String(r.color??'').toUpperCase();
+  for(let y=0;y<native.height;y++)for(let x=0;x<native.width;x++){const i=(y*native.width+x)*4,h='#'+[0,1,2].map(k=>native.data[i+k].toString(16).padStart(2,'0')).join('').toUpperCase();
+   if(h===hex&&segs.some(([a,b])=>segDist(ox+(x+.5)*cell,oy+(y+.5)*cell,a,b)<=reach)){out.data[i]=out.data[i+1]=out.data[i+2]=0;}}}
+ return out;
+}
 function coverage(source,regions,separations,grid){
  const raw=luminance(source),rims=regions.filter(r=>r.rim).map(r=>r.rim),solid=rims.length?solidRims(raw,source.width,source.height,rims):raw,cell=grid.cell,origin=grid.origin??[0,0],rows=[];
  for(const r of regions)for(const [side,d] of Object.entries(SIDES)){const lum=r.rim?solid:raw;
@@ -191,7 +216,8 @@ function coverage(source,regions,separations,grid){
 
 // One decision for the user at a stage-4 stop: every declared pair at the selected grid, what grid
 // would keep it, whether the source itself touches, and the sides still missing a declaration.
-function decisionPacket(contract,source){
+function decisionPacket(contract,raw){
+ const source=solidSource(raw,rimsOf(contract));
  const sel=contract.stageChecks?.stages?.[3]?.selection,seps=sel?.separations??[];
  const chosen=(sel?.candidates??[]).find(c=>c.id===sel.selectedId)??sel?.candidates?.[0];
  const grid={cell:chosen?.grid?.cell??contract.scale,origin:chosen?.grid?.origin??[0,0]};
@@ -226,7 +252,7 @@ function packetMarkdown(p){
  return L.join('\n')+'\n';
 }
 
-module.exports={measure,survival,suggestCell,assertSeparation,coverage,coverageRegions,decisionPacket,packetMarkdown,FITS_SHARE};
+module.exports={measure,survival,suggestCell,assertSeparation,coverage,coverageRegions,decisionPacket,packetMarkdown,rimsOf,solidSource,solidNative,FITS_SHARE};
 
 if(require.main===module&&process.argv[2]==='--packet'){
  // --packet CONTRACT.json [--out DIR]: the one-table decision for the user (JSON + Markdown).
@@ -254,7 +280,7 @@ else if(require.main===module){
  const arg=k=>{const i=rest.indexOf(k);return i<0?undefined:rest[i+1];};
  if(!src||!req||!arg('--cell')){console.error('usage: separation-capacity.cjs SOURCE.png REQUEST.json --cell N [--origin X,Y]');process.exit(2);}
  const {PNG}=require(require.resolve('pngjs',{paths:[__dirname,process.cwd()]}));
- const source=PNG.sync.read(fs.readFileSync(src)),request=JSON.parse(fs.readFileSync(req,'utf8'));
+ const request=JSON.parse(fs.readFileSync(req,'utf8')),source=solidSource(PNG.sync.read(fs.readFileSync(src)),request.separationRims);
  if(request.version!==1||!Array.isArray(request.separations))throw Error('Request needs version 1 and separations');
  const grid={cell:Number(arg('--cell')),origin:(arg('--origin')??'0,0').split(',').map(Number)};
  console.log(JSON.stringify(request.separations.map(s=>{const r=measure(source,s,grid);return r.verdict==='LIMIT'&&rest.includes('--suggest')?{...r,fitsAt:suggestCell(source,s,grid)}:r;}),null,1));
