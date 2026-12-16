@@ -171,13 +171,6 @@ function coverageRegions(contract){
   overlays.push({name:'overlay-'+o.material+'-'+pi,rect:[x0,y0,Math.ceil(Math.max(...xs)+h)-x0,Math.ceil(Math.max(...ys)+h)-y0],rim:{width:o.width,points:p.points}});}));
  return [...eyes,...forms,...overlays].filter(r=>Array.isArray(r.rect)&&r.rect.length===4);
 }
-function solidRims(lum,w,h,rims){
- const out=Float64Array.from(lum),dist=(px,py,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((px-a[0])*dx+(py-a[1])*dy)/L));return Math.hypot(px-a[0]-t*dx,py-a[1]-t*dy);};
- for(const r of rims){const pts=r.points,segs=pts.map((q,i)=>[q,pts[(i+1)%pts.length]]),hw=r.width/2,xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1]);
-  for(let y=Math.max(0,Math.floor(Math.min(...ys)-hw));y<=Math.min(h-1,Math.ceil(Math.max(...ys)+hw));y++)for(let x=Math.max(0,Math.floor(Math.min(...xs)-hw));x<=Math.min(w-1,Math.ceil(Math.max(...xs)+hw));x++)
-   if(segs.some(([a,b])=>dist(x+.5,y+.5,a,b)<=hw))out[y*w+x]=0;}
- return out;
-}
 // Every overlayObjects path (closed rims, bridges, temples) is drawn as one line, so separations
 // are measured with each path's band painted solid black: the rim is one dark feature, not an
 // ink-colour-ink sandwich. Stage 4 records these paths in selection.separationRims.
@@ -186,11 +179,17 @@ function rimsOf(contract){
 }
 function segsOf(r){const pts=r.points,s=[];for(let i=0;i+1<pts.length;i++)s.push([pts[i],pts[i+1]]);if(r.closed)s.push([pts.at(-1),pts[0]]);return s;}
 function segDist(px,py,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((px-a[0])*dx+(py-a[1])*dy)/L));return Math.hypot(px-a[0]-t*dx,py-a[1]-t*dy);}
+// The band takes the rim's own darkest ink colour, not pure black: black would pull the window's
+// Otsu cut down and turn other ink lines near the rim into "light".
+function bandPixels(png,r,fn){const segs=segsOf(r),hw=r.width/2,xs=r.points.map(q=>q[0]),ys=r.points.map(q=>q[1]);
+ for(let y=Math.max(0,Math.floor(Math.min(...ys)-hw));y<=Math.min(png.height-1,Math.ceil(Math.max(...ys)+hw));y++)for(let x=Math.max(0,Math.floor(Math.min(...xs)-hw));x<=Math.min(png.width-1,Math.ceil(Math.max(...xs)+hw));x++)
+  if(segs.some(([a,b])=>segDist(x+.5,y+.5,a,b)<=hw))fn((y*png.width+x)*4);}
+function rimInk(png,r){let best=null,bl=Infinity;bandPixels(png,r,i=>{const l=png.data[i]*299+png.data[i+1]*587+png.data[i+2]*114;if(l<bl){bl=l;best=[png.data[i],png.data[i+1],png.data[i+2],255];}});return best??[0,0,0,255];}
 function solidSource(png,rims){
  if(!rims?.length)return png;const out={width:png.width,height:png.height,data:Buffer.from(png.data)};
- for(const r of rims){const segs=segsOf(r),hw=r.width/2,xs=r.points.map(q=>q[0]),ys=r.points.map(q=>q[1]);
+ for(const r0 of rims){const r={...r0,ink:rimInk(png,r0)},segs=segsOf(r),hw=r.width/2,xs=r.points.map(q=>q[0]),ys=r.points.map(q=>q[1]);
   for(let y=Math.max(0,Math.floor(Math.min(...ys)-hw));y<=Math.min(png.height-1,Math.ceil(Math.max(...ys)+hw));y++)for(let x=Math.max(0,Math.floor(Math.min(...xs)-hw));x<=Math.min(png.width-1,Math.ceil(Math.max(...xs)+hw));x++)
-   if(segs.some(([a,b])=>segDist(x+.5,y+.5,a,b)<=hw)){const i=(y*png.width+x)*4;out.data[i]=out.data[i+1]=out.data[i+2]=0;out.data[i+3]=255;}}
+   if(segs.some(([a,b])=>segDist(x+.5,y+.5,a,b)<=hw)){const i=(y*png.width+x)*4;out.data.set(r.ink,i);}}
  return out;
 }
 // On a draft the rim is a one-cell line in the object's colour; paint those cells black too.
@@ -203,7 +202,7 @@ function solidNative(native,rims,grid){
  return out;
 }
 function coverage(source,regions,separations,grid){
- const raw=luminance(source),rims=regions.filter(r=>r.rim).map(r=>r.rim),solid=rims.length?solidRims(raw,source.width,source.height,rims):raw,cell=grid.cell,origin=grid.origin??[0,0],rows=[];
+ const raw=luminance(source),rims=regions.filter(r=>r.rim).map(r=>({...r.rim,closed:true})),solid=rims.length?luminance(solidSource(source,rims)):raw,cell=grid.cell,origin=grid.origin??[0,0],rows=[];
  for(const r of regions)for(const [side,d] of Object.entries(SIDES)){const lum=r.rim?solid:raw;
   let [bx,by,bw,bh]=d.band(r.rect,cell);const x1=Math.min(source.width,bx+bw),y1=Math.min(source.height,by+bh);bx=Math.max(0,bx);by=Math.max(0,by);bw=x1-bx;bh=y1-by;
   const band=[bx,by,bw,bh];let neighbour=false,crossing=0;
