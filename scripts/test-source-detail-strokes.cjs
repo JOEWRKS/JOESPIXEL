@@ -150,3 +150,18 @@ console.log('source-detail-strokes: ok');
  const outlinePolicy={version:1,layout:'joint-source-band',width:1,background:'#FAF8F0',backgroundTolerance:10,colors:['#050505'],sourceStrokeColors:['#050505'],sourceInkRoles:[{name:'ink',kind:'stroke',color:'#050505',paletteColors:['#050505'],observation:'fixture contour'}],detailStrokes:{version:1,method:'isolated-source-marks'}};
  const r=buildNative(PNG,im,parsePalette({colors:['#FAF8F0','#050505','#EBBEA5']}),20,20,'#FAF8F0','source-region-area',null,null,null,{version:1,visibility:'not-visible',observation:'fixture',eyes:[]},null,outlinePolicy);
  assert.strictEqual(r.formReport.detailStrokes.used,2,'both lines are placed');}
+// Stand-alone lines (outlinePolicy.standaloneLines) may extend ink they meet end-on: a thin fold whose
+// colour is an ink/skin mixture, running from the contour into the face, was dropped as touching ink
+// (img4's robe folds, 2026-12-17). A ridge that touches ink and runs alongside it within half a cell
+// is still refused, so it cannot merge with the contour.
+{const {PNG}=require(require.resolve('pngjs',{paths:[__dirname,process.cwd()]})),{buildNative,parsePalette}=require('./build-palette-native.cjs');
+ const MIX=[110,88,78];// nearest the brown fill, on the ink/skin mixture line
+ const run=paint=>{const c=canvas(rect=>{rect(12,12,107,107,INK);rect(18,18,101,101,SKIN);paint(rect);}),im=new PNG({width:c.width,height:c.height});c.data.copy(im.data);
+  const outlinePolicy={version:1,layout:'joint-source-band',width:1,background:'#FAF8F0',backgroundTolerance:10,colors:['#050505'],sourceStrokeColors:['#050505'],standaloneLines:true,sourceInkRoles:[{name:'ink',kind:'stroke',color:'#050505',paletteColors:['#050505'],observation:'fixture contour'}]};
+  return buildNative(PNG,im,parsePalette({colors:['#FAF8F0','#050505','#EBBEA5','#966E5F']}),20,20,'#FAF8F0','source-region-area',null,null,null,{version:1,visibility:'not-visible',observation:'fixture',eyes:[]},null,outlinePolicy);};
+ const fold=run(rect=>rect(63,18,63,80,MIX)),inkCells=r=>{let n=0;for(let y=4;y<=13;y++)if(r.image.data.readUInt32BE((y*20+10)*4)===0x050505ff)n++;return n;};
+ assert.ok(fold.outlineReport.standaloneLines.length===1,'the fold meeting the contour end-on is a stand-alone line');
+ assert.ok(inkCells(fold)>=8,'and is drawn down the face');
+ const beside=run(rect=>{rect(19,20,19,90,MIX);rect(18,90,19,90,MIX);});
+ assert.strictEqual(beside.outlineReport.standaloneLines.length,0,'a ridge touching the contour and running beside it is refused');
+}
