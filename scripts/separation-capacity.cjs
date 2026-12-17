@@ -78,8 +78,10 @@ function measureWindow(lum,width,height,{window,axis},{cell,origin}){
  }
  const share=crossing?held/crossing:0,sorted=[...gaps].sort((p,q)=>p-q);
  const contrast=lightMean-darkMean;
- const verdict=contrast<MIN_CONTRAST||crossing<Math.max(3,Math.ceil(cell/2))?'UNVERIFIED':share>=FITS_SHARE?'FITS':'LIMIT';
- return {verdict,darkMean,lightMean,crossingScanlines:crossing,singleRunScanlines:single,scanlinesHoldingGap:held,heldShare:Math.round(share*1000)/1000,
+ const minCross=Math.max(3,Math.ceil(cell/2)),verdict=contrast<MIN_CONTRAST||crossing<minCross?'UNVERIFIED':share>=FITS_SHARE?'FITS':'LIMIT';
+ // why a window cannot decide, so the redraw targets the cause
+ const reason=verdict!=='UNVERIFIED'?undefined:contrast<MIN_CONTRAST?'low-contrast':crossing===0?'no-crossing: no scanline meets two features; the window must cross both (for a star, the arm between two notches is the gap)':'few-crossing';
+ return {verdict,reason,darkMean,lightMean,crossingScanlines:crossing,singleRunScanlines:single,scanlinesHoldingGap:held,heldShare:Math.round(share*1000)/1000,
   gapPx:sorted.length?{min:sorted[0],median:sorted[Math.floor(sorted.length/2)],max:sorted.at(-1)}:null,threshold,contrast:Math.round(contrast)};
 }
 
@@ -94,7 +96,7 @@ function measure(source,separation,grid){
  const results=variants.map(win=>measureWindow(lum,source.width,source.height,{...separation,window:win},{cell:grid.cell,origin}));
  const base=results[0],decided=results.filter(r=>r.verdict!=='UNVERIFIED').map(r=>r.verdict);
  const stable=new Set(decided).size<=1&&base.verdict!=='UNVERIFIED';
- return {id:separation.id,grid:{cell:grid.cell,origin},...base,verdict:stable?base.verdict:'UNVERIFIED',
+ return {id:separation.id,grid:{cell:grid.cell,origin},...base,verdict:stable?base.verdict:'UNVERIFIED',reason:base.reason??(stable?undefined:'window-unstable: shifted windows disagree'),
   windowCheck:{variants:results.length,verdicts:results.map(r=>r.verdict),stable},
   rule:'gap survives on a scanline only if a cell lies more than half inside it and is neither feature\'s centre cell; FITS when at least '+FITS_SHARE+' of crossing scanlines keep it, otherwise LIMIT'};
 }

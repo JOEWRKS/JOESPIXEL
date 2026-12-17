@@ -129,6 +129,14 @@ if(require.main===module){
   const contract={eyePolicy:{eyes:[{rect:[0,0,32,40],roles:[{family:'lid',geometry:'fill'}]},{rect:[40,0,8,8],roles:[{family:'lid',geometry:'stroke'}]}]}};
   assert.equal(m.areaPlacedEyes(contract).length,1,'a stroke lid is drawn as a line, so its eye is not exempt');
  });
+ test('an UNVERIFIED window says why: a window that crosses only one feature is no-crossing',()=>{
+  const m=require('./separation-capacity.cjs'),im=new PNG({width:32,height:32});
+  for(let y=0;y<32;y++)for(let x=0;x<32;x++){const i=(y*32+x)*4,d=x>=12&&x<20;im.data[i]=im.data[i+1]=im.data[i+2]=d?0:255;im.data[i+3]=255;}
+  const r=m.measure(im,{id:'one',observation:'one bar only',window:[0,0,32,32],axis:'horizontal'},{cell:8});
+  assert.equal(r.verdict,'UNVERIFIED');assert.match(r.reason,/^no-crossing/);
+  const two=new PNG({width:32,height:32});for(let y=0;y<32;y++)for(let x=0;x<32;x++){const i=(y*32+x)*4,d=x<8||x>=24;two.data[i]=two.data[i+1]=two.data[i+2]=d?0:255;two.data[i+3]=255;}
+  const f=m.measure(two,{id:'two',observation:'two bars',window:[0,0,32,32],axis:'horizontal'},{cell:8});assert.equal(f.verdict,'FITS');assert.equal(f.reason,undefined);
+ });
  test('every formPolicy region and the stage-4 mouthRegion are covered; visible eyes need a mouthRegion',()=>{
   const m=require('./separation-capacity.cjs'),w=require('./run-pixel-workflow.cjs');
   const sel={separations:[],selectedId:'c',candidates:[{id:'c',grid:{cell:3,origin:[0,0]}}]},stages=[0,0,0,{selection:sel}];
