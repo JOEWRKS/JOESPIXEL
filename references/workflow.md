@@ -37,7 +37,7 @@ Declare `mouthRegion` when the eyes are visible. Then declare a pair on every si
 
 Declare small shapes through their gaps: a ring's centre between its sides, and a star's notch between two arms with `polarity: "dark-gap"`.
 
-After a draft, a pair that fits the grid but merged is a conversion loss (`LOST` in `run.json`). A pair that fits but whose features disappeared is `VANISHED`: re-derive the material regions, add `lineMarks` if a thin mark is still missing; trace it with `--trace` to the first stage that merged it and return there. Do not review it away.
+After a draft, a pair that fits the grid but merged is a conversion loss (`LOST` in `run.json`). A pair that fits but whose features disappeared is `VANISHED`: re-derive the material regions, add `lineMarks` if a thin mark is still missing (a thin line inside an area-placed eye is `EYE_AREA` instead, a review finding); trace it with `--trace` to the first stage that merged it and return there. Do not review it away.
 
 ## 5. Joint line/plane placement
 

@@ -128,20 +128,24 @@ function shadeToneFindings(manifest){
 function separationSurvival(contract,source,saved){
   const sel=contract.stageChecks?.stages?.[3]?.selection,seps=sel?.separations??[];if(!seps.length)return [];
   const chosen=(sel.candidates??[]).find(c=>c.id===sel.selectedId),grid={cell:contract.scale,origin:chosen?.grid?.origin??[0,0]};
-  const m=require('./separation-capacity.cjs'),accepted=new Set(sel.acceptedSeparationLimits?.ids??[]),rims=m.rimsOf(contract),src=m.solidSource(source,rims),nat=m.solidNative(saved,rims,grid);
-  return seps.map(sep=>{const verdict=m.measure(src,sep,grid).verdict,s=m.survival(src,nat,sep,grid);
+  const m=require('./separation-capacity.cjs'),accepted=new Set(sel.acceptedSeparationLimits?.ids??[]),rims=m.rimsOf(contract),eyes=m.areaPlacedEyes(contract),src=m.solidSource(source,rims),nat=m.solidNative(saved,rims,grid);
+  return seps.map(sep=>{const verdict=m.measure(src,sep,grid).verdict,s=m.survival(src,nat,sep,grid,{areaPolygons:eyes});
     let status=s.survivedShare===null?(verdict==='FITS'&&s.absent>0&&s.absent*2>=s.cellLines?'VANISHED':'NOT_MEASURABLE'):verdict==='FITS'?(s.survivedShare<m.FITS_SHARE?'LOST':'KEPT'):accepted.has(sep.id)?'ACCEPTED_LIMIT':'LIMIT';
     // One cell line is one observation: where an 8 px gap meets an 8 px cell, the verdict follows
     // the cell boundary. A loss seen on a single line goes to the reviewer instead of blocking.
     if((status==='LOST'&&s.separated+s.merged<2)||(status==='VANISHED'&&s.cellLines<2))status='SINGLE_LINE';
-    return {id:sep.id,sourceVerdict:verdict,status,survivedShare:s.survivedShare,separated:s.separated,merged:s.merged,absent:s.absent,cellLines:s.cellLines};});
+    // Only thin features inside an area-placed eye are missing: the eye rule dropped them by design.
+    if(status==='NOT_MEASURABLE'&&verdict==='FITS'&&s.belowCell>0&&s.absent===0)status='EYE_AREA';
+    return {id:sep.id,sourceVerdict:verdict,status,survivedShare:s.survivedShare,separated:s.separated,merged:s.merged,absent:s.absent,belowCell:s.belowCell,cellLines:s.cellLines};});
 }
 function separationFindings(manifest){
   const all=manifest.separationSurvival??[];
   return [...all.filter(s=>s.status==='ACCEPTED_LIMIT').map(s=>({id:'separation-limit@'+s.id,status:'UNVERIFIED',
     description:`User-accepted capacity limit: the source gap of ${s.id} is narrower than this grid can keep (stage 4 LIMIT); the draft merges it on ${s.merged} of ${s.merged+s.separated} cell lines. Name it as a known limit, not a placement fault to retry.`})),
    ...all.filter(s=>s.status==='SINGLE_LINE').map(s=>({id:'separation-single-line@'+s.id,status:'UNVERIFIED',
-    description:`${s.id} fits the grid but the draft ${s.merged?'joins':'drops'} it on its only measured cell line. One line cannot separate a loss from a gap that just meets a cell boundary: compare the source and the draft at this window and say which it is.`}))];
+    description:`${s.id} fits the grid but the draft ${s.merged?'joins':'drops'} it on its only measured cell line. One line cannot separate a loss from a gap that just meets a cell boundary: compare the source and the draft at this window and say which it is.`})),
+   ...all.filter(s=>s.status==='EYE_AREA').map(s=>({id:'separation-eye-area@'+s.id,status:'UNVERIFIED',
+    description:`${s.id}: a feature thinner than half a cell inside an area-placed eye is missing on ${s.belowCell} cell lines. The eye rule places a thin lid by cell majority on purpose, because a stroke makes the eye heavy. Compare the source and the draft: name the missing line, or declare that lid as a stroke role if it must stay.`}))];
 }
 function lock(runDir, reviewPath, PNG) {
   const manifest=read(path.join(runDir,'run.json'));

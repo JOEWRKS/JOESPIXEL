@@ -105,7 +105,7 @@ function measure(source,separation,grid){
 // dark-class mean than its light-class mean (a grey iris drawn in a mid tone still counts). Separated: dark cells over both extents, in different dark runs. Merged: one
 // run joins them. Absent: one extent has no dark cell (reported apart; not a merge). A source FITS
 // pair that merges here was lost by conversion, not by capacity.
-function survival(source,native,separation,grid){
+function survival(source,native,separation,grid,{areaPolygons=[]}={}){
  assertSeparation(separation);
  const cell=grid.cell,origin=grid.origin??[0,0],lum=luminance(source,separation.polarity),[x0,y0,w,h]=separation.window,vertical=separation.axis==='vertical';
  const base=measureWindow(lum,source.width,source.height,separation,{cell,origin});
@@ -118,7 +118,7 @@ function survival(source,native,separation,grid){
  }
  const cut=(base.darkMean+base.lightMean)/2,nl=luminance(native,separation.polarity),po=vertical?origin[0]:origin[1],ao=vertical?origin[1]:origin[0],med=v=>{const t=[...v].sort((p,q)=>p-q);return t[Math.floor(t.length/2)];};
  const p0=Math.floor((perp0-po)/cell),p1=Math.ceil((perp0+lines-po)/cell);
- let separated=0,merged=0,absent=0,counted=0;
+ let separated=0,merged=0,absent=0,belowCell=0,counted=0;
  for(let j=p0;j<p1;j++){
   const rows=[];for(let t=po+j*cell;t<po+(j+1)*cell;t++)if(feat.has(t))rows.push(feat.get(t));
   if(rows.length*2<cell)continue;counted++;
@@ -128,10 +128,26 @@ function survival(source,native,separation,grid){
   const runId=new Map();let id=0,prev=false;for(let i=r1[0];i<=r2[1];i++){const d=dark(i);if(d&&!prev)id++;if(d)runId.set(i,id);prev=d;}
   const ids=([a,b])=>{const o=new Set();for(let i=a;i<=b;i++)if(runId.has(i))o.add(runId.get(i));return o;};
   const i1=ids(r1),i2=ids(r2);
-  if(!i1.size||!i2.size)absent++;else if([...i1].some(v=>i2.has(v)))merged++;else separated++;
+  // A feature with no cell it fills by majority, inside a region placed by area (an eye whose lid is
+  // area-placed), is dropped by that region's rule, not by conversion: it is belowCell, not absent.
+  const thin=(a,b)=>{for(let q=Math.floor((a-ao)/cell);ao+q*cell<b;q++){const s0=ao+q*cell;if((Math.min(b,s0+cell)-Math.max(a,s0))*2>cell)return false;}return true;};
+  const perpMid=po+j*cell+cell/2,inArea=(a,b)=>{const along=(a+b)/2,pt=vertical?[perpMid,along]:[along,perpMid];return areaPolygons.some(poly=>inPolygon(pt,poly));};
+  const missing=[[s1,e1,i1],[s2,e2,i2]].filter(f=>!f[2].size);
+  if(missing.length&&missing.every(([a,b])=>thin(a,b)&&inArea(a,b)))belowCell++;
+  else if(missing.length)absent++;else if([...i1].some(v=>i2.has(v)))merged++;else separated++;
  }
  const share=separated+merged?Math.round(separated/(separated+merged)*1000)/1000:null;
- return {id:separation.id,sourceVerdict:base.verdict,cellLines:counted,separated,merged,absent,survivedShare:share};
+ return {id:separation.id,sourceVerdict:base.verdict,cellLines:counted,separated,merged,absent,belowCell,survivedShare:share};
+}
+function inPolygon([x,y],poly){
+ let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,yi]=poly[i],[xj,yj]=poly[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)inside=!inside;}
+ return inside;
+}
+// Eyes whose lid roles are all area-placed (geometry fill): a thin lid line there is placed by cell
+// majority on purpose (a stroke would make the eye heavy), so survival does not call its loss VANISHED.
+function areaPlacedEyes(contract){
+ return (contract.eyePolicy?.eyes??[]).filter(e=>(e.roles??[]).filter(r=>r.family==='lid').every(r=>r.geometry!=='stroke'))
+  .map(e=>e.sourcePolygon??(([x,y,w,h])=>[[x,y],[x+w,y],[x+w,y+h],[x,y+h]])(e.rect));
 }
 
 // For a LIMIT pair: the largest square cell below the current one that divides the canvas and
@@ -254,7 +270,7 @@ function packetMarkdown(p){
  return L.join('\n')+'\n';
 }
 
-module.exports={measure,survival,suggestCell,assertSeparation,coverage,coverageRegions,decisionPacket,packetMarkdown,rimsOf,solidSource,solidNative,FITS_SHARE};
+module.exports={measure,survival,areaPlacedEyes,inPolygon,suggestCell,assertSeparation,coverage,coverageRegions,decisionPacket,packetMarkdown,rimsOf,solidSource,solidNative,FITS_SHARE};
 
 if(require.main===module&&process.argv[2]==='--packet'){
  // --packet CONTRACT.json [--out DIR]: the one-table decision for the user (JSON + Markdown).

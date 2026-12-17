@@ -118,6 +118,17 @@ if(require.main===module){
   assert.equal(m.measure(make(21,24),s,{cell:8}).verdict,'LIMIT');
   assert.equal(m.measure(make(24,27),s,{cell:8}).verdict,'FITS');
  });
+ test('a thin line missing inside an area-placed eye is belowCell, not absent; outside it stays absent',()=>{
+  // cell 8: thick band rows 0-11, gap 12-21, 2 px line 22-23 (no cell it fills by majority). The draft keeps only the band.
+  const m=require('./separation-capacity.cjs'),src=new PNG({width:32,height:40}),nat=new PNG({width:4,height:5});
+  for(let y=0;y<40;y++)for(let x=0;x<32;x++){const i=(y*32+x)*4,d=y<12||(y>=22&&y<24);src.data[i]=src.data[i+1]=src.data[i+2]=d?0:255;src.data[i+3]=255;}
+  for(let y=0;y<5;y++)for(let x=0;x<4;x++){const i=(y*4+x)*4,d=y<1;nat.data[i]=nat.data[i+1]=nat.data[i+2]=d?0:255;nat.data[i+3]=255;}
+  const s={id:'lid',observation:'thick lid over a thin lower lid',window:[0,0,32,40],axis:'vertical'},eye=[[0,0],[32,0],[32,40],[0,40]];
+  const out=m.survival(src,nat,s,{cell:8}),inEye=m.survival(src,nat,s,{cell:8},{areaPolygons:[eye]});
+  assert(out.absent>0&&out.belowCell===0);assert.equal(inEye.absent,0);assert.equal(inEye.belowCell,out.absent);
+  const contract={eyePolicy:{eyes:[{rect:[0,0,32,40],roles:[{family:'lid',geometry:'fill'}]},{rect:[40,0,8,8],roles:[{family:'lid',geometry:'stroke'}]}]}};
+  assert.equal(m.areaPlacedEyes(contract).length,1,'a stroke lid is drawn as a line, so its eye is not exempt');
+ });
  test('every formPolicy region and the stage-4 mouthRegion are covered; visible eyes need a mouthRegion',()=>{
   const m=require('./separation-capacity.cjs'),w=require('./run-pixel-workflow.cjs');
   const sel={separations:[],selectedId:'c',candidates:[{id:'c',grid:{cell:3,origin:[0,0]}}]},stages=[0,0,0,{selection:sel}];
