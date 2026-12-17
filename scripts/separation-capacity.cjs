@@ -67,10 +67,13 @@ function measureWindow(lum,width,height,{window,axis},{cell,origin}){
   crossing++;
   // The window holds two features, so their gap is the widest light run between dark runs;
   // one-pixel holes inside a feature (anti-aliasing, texture) are never chosen over it.
-  let a=0,b=0;for(let r=1;r<runs.length;r++)if(runs[r][0]-runs[r-1][1]>b-a){a=start+runs[r-1][1];b=start+runs[r][0];}
+  let a=0,b=0,own=[];for(let r=1;r<runs.length;r++)if(runs[r][0]-runs[r-1][1]>b-a){a=start+runs[r-1][1];b=start+runs[r][0];
+   // a thin feature is drawn as a line in the cell holding its centre, so that cell is the feature's, not the gap's
+   own=[runs[r-1],runs[r]].map(([p,q])=>Math.floor((start+(p+q-1)/2-o)/cell));}
   gaps.push(b-a);
-  // A cell [o+j*cell, o+(j+1)*cell) keeps the gap colour when more than half of it lies in [a,b).
-  let ok=false;for(let j=Math.floor((a-o)/cell);o+j*cell<b;j++){const s=o+j*cell,overlap=Math.min(b,s+cell)-Math.max(a,s);if(overlap*2>cell){ok=true;break;}}
+  // A cell [o+j*cell, o+(j+1)*cell) keeps the gap colour when more than half of it lies in [a,b)
+  // and it is not the centre cell of either feature.
+  let ok=false;for(let j=Math.floor((a-o)/cell);o+j*cell<b;j++){const s=o+j*cell,overlap=Math.min(b,s+cell)-Math.max(a,s);if(overlap*2>cell&&!own.includes(j)){ok=true;break;}}
   if(ok)held++;
  }
  const share=crossing?held/crossing:0,sorted=[...gaps].sort((p,q)=>p-q);
@@ -93,7 +96,7 @@ function measure(source,separation,grid){
  const stable=new Set(decided).size<=1&&base.verdict!=='UNVERIFIED';
  return {id:separation.id,grid:{cell:grid.cell,origin},...base,verdict:stable?base.verdict:'UNVERIFIED',
   windowCheck:{variants:results.length,verdicts:results.map(r=>r.verdict),stable},
-  rule:'gap survives on a scanline only if a cell lies more than half inside it; FITS when at least '+FITS_SHARE+' of crossing scanlines keep it, otherwise LIMIT'};
+  rule:'gap survives on a scanline only if a cell lies more than half inside it and is neither feature\'s centre cell; FITS when at least '+FITS_SHARE+' of crossing scanlines keep it, otherwise LIMIT'};
 }
 
 // Survival on a grid image: does the draft still show the two features apart where the source

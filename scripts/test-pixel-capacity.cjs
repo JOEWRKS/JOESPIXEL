@@ -110,6 +110,14 @@ if(require.main===module){
   assert.equal(dark.verdict,light.verdict);assert.equal(dark.heldShare,light.heldShare);
   assert.throws(()=>m.assertSeparation({...sep,polarity:'grey'}),/polarity/);
  });
+ test('a gap cell that is a thin feature\'s centre cell does not hold the gap',()=>{
+  // cell 8: thick feature rows 0-11, gap 12-20, thin 3 px line 21-23. Cell [16,24) is 5/8 gap, but the line's
+  // centre (row 22) is in it, so the line is drawn there: LIMIT. Moving the line to 24-26 frees the cell: FITS.
+  const m=require('./separation-capacity.cjs'),make=(a,b)=>{const im=new PNG({width:32,height:40});for(let y=0;y<40;y++)for(let x=0;x<32;x++){const i=(y*32+x)*4,d=y<12||(y>=a&&y<b);im.data[i]=im.data[i+1]=im.data[i+2]=d?0:255;im.data[i+3]=255;}return im;};
+  const s={id:'thin',observation:'thick part over a thin line',window:[0,0,32,40],axis:'vertical'};
+  assert.equal(m.measure(make(21,24),s,{cell:8}).verdict,'LIMIT');
+  assert.equal(m.measure(make(24,27),s,{cell:8}).verdict,'FITS');
+ });
  test('every formPolicy region and the stage-4 mouthRegion are covered; visible eyes need a mouthRegion',()=>{
   const m=require('./separation-capacity.cjs'),w=require('./run-pixel-workflow.cjs');
   const sel={separations:[],selectedId:'c',candidates:[{id:'c',grid:{cell:3,origin:[0,0]}}]},stages=[0,0,0,{selection:sel}];
