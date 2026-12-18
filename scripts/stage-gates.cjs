@@ -243,7 +243,8 @@ function assertCapacitySelection(stage,first,asset,fail){
  const {parsePalette,inspect}=require('./build-palette-native.cjs');
  const palette=parsePalette(JSON.parse(fs.readFileSync(stage.palette.path)));
  const bg=s.background;need(palette.some(p=>p.hex===bg),'capacity background must belong to fixed palette');
- const sepSource=PNG.sync.read(fs.readFileSync(s.source.path));
+ // Lens rims are measured as one solid line; separationCoverageGate checks these equal the contract's overlayObjects.
+ const sepSource=separation.solidSource(PNG.sync.read(fs.readFileSync(s.source.path)),s.separationRims);
  for(const c of s.candidates){
   const g=c.grid;need(g&&JSON.stringify(g.canvas)===JSON.stringify(stage.grid.canvas)&&Number.isSafeInteger(g.cell)&&g.cell>0&&Array.isArray(g.native)&&g.native.length===2&&g.native.every(v=>Number.isSafeInteger(v)&&v>0)&&Array.isArray(g.origin)&&g.origin.length===2&&g.origin.every(v=>Number.isSafeInteger(v)),'candidate grid needs canvas/native/cell/origin');
   for(const key of ['native','expanded','outlineMask'])asset(c[key],n,'capacity '+c.id+' '+key);

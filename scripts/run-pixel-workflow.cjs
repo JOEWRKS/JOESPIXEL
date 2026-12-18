@@ -56,7 +56,11 @@ function sourceGate(contract, PNG) {
 function separationCoverageGate(contract,source){
   const sel=contract.stageChecks?.stages?.[3]?.selection;if(!sel)return;
   const m=require('./separation-capacity.cjs'),chosen=(sel.candidates??[]).find(c=>c.id===sel.selectedId);
-  const rows=m.coverage(source,m.coverageRegions(contract),sel.separations??[],{cell:contract.scale,origin:chosen?.grid?.origin??[0,0]});
+  const rims=m.rimsOf(contract);
+  need(JSON.stringify(sel.separationRims??[])===JSON.stringify(rims),'Stage 4 selection.separationRims must equal the overlayObjects paths ('+rims.length+'), so separations measure each rim as one solid line; copy them from separation-capacity.rimsOf(contract)');
+  const mr=sel.mouthRegion;
+  need(contract.eyePolicy?.visibility!=='visible'||Array.isArray(mr)&&mr.length===4&&mr.every(Number.isFinite)&&mr[2]>0&&mr[3]>0,'Stage 4 needs selection.mouthRegion [x,y,w,h]: the source rect of the mouth, or of where it is hidden (under a moustache or a mask). Its four sides are covered like an eye');
+  const rows=m.coverage(m.solidSource(source,rims),m.coverageRegions(contract),sel.separations??[],{cell:contract.scale,origin:chosen?.grid?.origin??[0,0]});
   const missing=rows.filter(r=>r.status==='MISSING');
   need(!missing.length,'Stage 4 separation inventory skips neighbours: '+missing.map(r=>r.region+' '+r.side+' (band '+r.band.join(',')+', '+r.axis+')').join('; ')+'. Declare a separation across each side, then run separation-capacity.cjs --packet and ask the user once about every LIMIT');
 }
@@ -117,20 +121,31 @@ function shadeToneFindings(manifest){
 }
 // Stage-4 separations read on the saved draft. A pair the grid can hold (source FITS) that the draft
 // merges was lost by conversion: no review can pass it; return to line-plane layout and run again.
+// A LOST or VANISHED verdict from a single cell line is SINGLE_LINE: a review finding, not a block.
 // A FITS pair whose features are missing on at least half of its cell lines VANISHED: the grid could
 // hold them, so ownership or placement dropped them (a thin ring inside one material); lock refuses.
 // A user-accepted LIMIT pair stays a known capacity limit the review must name, not a fault to retry.
 function separationSurvival(contract,source,saved){
   const sel=contract.stageChecks?.stages?.[3]?.selection,seps=sel?.separations??[];if(!seps.length)return [];
   const chosen=(sel.candidates??[]).find(c=>c.id===sel.selectedId),grid={cell:contract.scale,origin:chosen?.grid?.origin??[0,0]};
-  const m=require('./separation-capacity.cjs'),accepted=new Set(sel.acceptedSeparationLimits?.ids??[]);
-  return seps.map(sep=>{const verdict=m.measure(source,sep,grid).verdict,s=m.survival(source,saved,sep,grid);
-    const status=s.survivedShare===null?(verdict==='FITS'&&s.absent>0&&s.absent*2>=s.cellLines?'VANISHED':'NOT_MEASURABLE'):verdict==='FITS'?(s.survivedShare<m.FITS_SHARE?'LOST':'KEPT'):accepted.has(sep.id)?'ACCEPTED_LIMIT':'LIMIT';
-    return {id:sep.id,sourceVerdict:verdict,status,survivedShare:s.survivedShare,separated:s.separated,merged:s.merged,absent:s.absent};});
+  const m=require('./separation-capacity.cjs'),accepted=new Set(sel.acceptedSeparationLimits?.ids??[]),rims=m.rimsOf(contract),eyes=m.areaPlacedEyes(contract),src=m.solidSource(source,rims),nat=m.solidNative(saved,rims,grid);
+  return seps.map(sep=>{const verdict=m.measure(src,sep,grid).verdict,s=m.survival(src,nat,sep,grid,{areaPolygons:eyes});
+    let status=s.survivedShare===null?(verdict==='FITS'&&s.absent>0&&s.absent*2>=s.cellLines?'VANISHED':'NOT_MEASURABLE'):verdict==='FITS'?(s.survivedShare<m.FITS_SHARE?'LOST':'KEPT'):accepted.has(sep.id)?'ACCEPTED_LIMIT':'LIMIT';
+    // One cell line is one observation: where an 8 px gap meets an 8 px cell, the verdict follows
+    // the cell boundary. A loss seen on a single line goes to the reviewer instead of blocking.
+    if((status==='LOST'&&s.separated+s.merged<2)||(status==='VANISHED'&&s.cellLines<2))status='SINGLE_LINE';
+    // Only thin features inside an area-placed eye are missing: the eye rule dropped them by design.
+    if(status==='NOT_MEASURABLE'&&verdict==='FITS'&&s.belowCell>0&&s.absent===0)status='EYE_AREA';
+    return {id:sep.id,sourceVerdict:verdict,status,survivedShare:s.survivedShare,separated:s.separated,merged:s.merged,absent:s.absent,belowCell:s.belowCell,cellLines:s.cellLines};});
 }
 function separationFindings(manifest){
-  return (manifest.separationSurvival??[]).filter(s=>s.status==='ACCEPTED_LIMIT').map(s=>({id:'separation-limit@'+s.id,status:'UNVERIFIED',
-    description:`User-accepted capacity limit: the source gap of ${s.id} is narrower than this grid can keep (stage 4 LIMIT); the draft merges it on ${s.merged} of ${s.merged+s.separated} cell lines. Name it as a known limit, not a placement fault to retry.`}));
+  const all=manifest.separationSurvival??[];
+  return [...all.filter(s=>s.status==='ACCEPTED_LIMIT').map(s=>({id:'separation-limit@'+s.id,status:'UNVERIFIED',
+    description:`User-accepted capacity limit: the source gap of ${s.id} is narrower than this grid can keep (stage 4 LIMIT); the draft merges it on ${s.merged} of ${s.merged+s.separated} cell lines. Name it as a known limit, not a placement fault to retry.`})),
+   ...all.filter(s=>s.status==='SINGLE_LINE').map(s=>({id:'separation-single-line@'+s.id,status:'UNVERIFIED',
+    description:`${s.id} fits the grid but the draft ${s.merged?'joins':'drops'} it on its only measured cell line. One line cannot separate a loss from a gap that just meets a cell boundary: compare the source and the draft at this window and say which it is.`})),
+   ...all.filter(s=>s.status==='EYE_AREA').map(s=>({id:'separation-eye-area@'+s.id,status:'UNVERIFIED',
+    description:`${s.id}: a feature thinner than half a cell inside an area-placed eye is missing on ${s.belowCell} cell lines. The eye rule places a thin lid by cell majority on purpose, because a stroke makes the eye heavy. Compare the source and the draft: name the missing line, or declare that lid as a stroke role if it must stay.`}))];
 }
 function lock(runDir, reviewPath, PNG) {
   const manifest=read(path.join(runDir,'run.json'));
@@ -145,7 +160,7 @@ function lock(runDir, reviewPath, PNG) {
   const review=read(reviewPath);
   const lost=(manifest.separationSurvival??[]).filter(s=>s.status==='LOST');
   const vanished=(manifest.separationSurvival??[]).filter(s=>s.status==='VANISHED');
-  need(!vanished.length,'Grid draft dropped features of separations the selected grid can hold: '+vanished.map(s=>s.id+' (a feature missing on '+s.absent+' cell lines)').join(', ')+'; the features fit, so the loss is ownership or placement (for example a thin ring inside one material with no ink role): fix the observation or layout and run again');
+  need(!vanished.length,'Grid draft dropped features of separations the selected grid can hold: '+vanished.map(s=>s.id+' (a feature missing on '+s.absent+' cell lines)').join(', ')+'; the features fit, so the loss is ownership: re-derive the material regions with derive-material-regions.cjs (a plan from an older derivation can hand a thin ring to the surrounding fill), add lineMarks on the line material for a thin mark that is still missing, then run again');
   need(!lost.length,'Grid draft merged separations the selected grid can hold: '+lost.map(s=>s.id+' (kept on '+s.separated+' of '+(s.separated+s.merged)+' cell lines)').join(', ')+'; conversion lost them, so return to line-plane layout and run again');
   for(const t of separationFindings(manifest))need((review.findings??[]).some(f=>f.id===t.id),'Separation finding '+t.id+' must stay in the review');
   for(const t of shadeToneFindings(manifest))need((review.findings??[]).some(f=>f.id===t.id),'Shade-tone finding '+t.id+' must stay in the review');
@@ -234,7 +249,7 @@ function verify(runDir,PNG) {
   need(PNG.sync.read(fs.readFileSync(receipt.native.path)).data.equals(native.data) && PNG.sync.read(fs.readFileSync(receipt.expanded.path)).data.equals(expanded.data),'Delivery raster differs from locked draft');
   return{status:'READY_FOR_USER_REVIEW',receiptValid:true,userAcceptance:'NOT_ASSESSED',draftPreservation:{status:'PASS',changedNativePixels:0,changedDisplayPixels:0},strokeAudit,native:receipt.native.path,expanded:receipt.expanded.path};
 }
-module.exports={prepare,lock,finalize,verify};
+module.exports={prepare,lock,finalize,verify,separationCoverageGate};
 if(require.main===module){try{
   const {PNG}=require(require.resolve('pngjs',{paths:[__dirname,process.cwd()]}));
   const [mode,a,b]=process.argv.slice(2);let result;

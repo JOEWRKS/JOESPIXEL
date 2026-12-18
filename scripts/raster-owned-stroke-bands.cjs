@@ -253,13 +253,25 @@ function joint(PNG,source,base,palette,policy,material,features,sharedLabels,tra
  const standaloneLines=[];if(policy.standaloneLines){const lumS=new Float32Array(N);for(let p=0;p<N;p++)lumS[p]=.2126*source.data[p*4]+.7152*source.data[p*4+1]+.0722*source.data[p*4+2];
   const inkPigment=parseInt(policy.sourceInkRoles[0].color.slice(1)+'ff',16),inkLum=.2126*(inkPigment>>>24)+.7152*(inkPigment>>>16&255)+.0722*(inkPigment>>>8&255),reach=Math.max(2,Math.ceil(step));
   const ridge=new Uint8Array(N);
-  for(let p=0;p<N;p++){if(!fg[p]||mask.has(p)||flatPlane[p]||protectedSource(p)||sourceFill(p)||!supported(p,inkPigment))continue;const x=p%sw,y=Math.floor(p/sw);
+  // A line drawn over a material can anti-alias toward a dark fill of another material (a robe fold
+  // nearest the beard grey): its colour is foreign to the material that owns the pixel, so it is line
+  // support here. A dark colour the owning material lists (a seal's own dark-red rim) is not.
+  const foreign=p=>{const o=material?.owners?.[p]??-1;if(o<0)return false;const k=p*4,v=nearest(source.data[k],source.data[k+1],source.data[k+2]),own=material.plan.regions[o].colors;return !own.some(c=>parseInt(c.slice(1)+'ff',16)===v)&&!fills.every(e=>e.v!==v);};
+  for(let p=0;p<N;p++){if(!fg[p]||mask.has(p)||flatPlane[p]||protectedSource(p)||sourceFill(p)||!(supported(p,inkPigment)||foreign(p)))continue;const x=p%sw,y=Math.floor(p/sw);
    for(const[dx,dy]of [[1,0],[0,1],[1,1],[1,-1]]){let lowA=Infinity,lowB=Infinity,hit=false;for(let r=1;r<=reach;r++){const ax=x+dx*r,ay=y+dy*r,bx=x-dx*r,by=y-dy*r;if(Math.min(ax,bx)<0||Math.max(ax,bx)>=sw||Math.min(ay,by)<0||Math.max(ay,by)>=sh)break;
      if(Math.min(lowA,lowB)<lumS[p]-8)break;const A=lumS[ay*sw+ax],B=lumS[by*sw+bx],flank=Math.min(A,B);
      if(flank-lumS[p]>=40&&Math.abs(A-B)<95&&lumS[p]-inkLum<=flank-lumS[p]){hit=true;break;}lowA=Math.min(lowA,A);lowB=Math.min(lowB,B);}
     if(hit){ridge[p]=1;break;}}}
   const seen=new Uint8Array(N);for(let s0=0;s0<N;s0++){if(!ridge[s0]||seen[s0])continue;const part=[s0];seen[s0]=1;for(let i=0;i<part.length;i++)for(const q of adj(part[i],sw,sh,true))if(ridge[q]&&!seen[q]){seen[q]=1;part.push(q);}
-   const xs=part.map(p=>p%sw),ys=part.map(p=>Math.floor(p/sw)),extent=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))+1;if(extent<2*step||part.some(p=>adj(p,sw,sh,true).some(q=>mask.has(q))))continue;
+   const xs=part.map(p=>p%sw),ys=part.map(p=>Math.floor(p/sw)),extent=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))+1;// A ridge that touches ink of the same family continues that line: a tapered fold whose middle
+   // fades below the ink colour for several cells (img4's robe folds) is neither a sub-cell gap for the
+   // bridge step nor a free line, and was lost as dashes. Ink of another pigment still stops it.
+   if(extent<2*step||part.some(p=>adj(p,sw,sh,true).some(q=>mask.has(q)&&!sameFamily(strokePigment[q],inkPigment))))continue;
+   // A ridge that touches ink and runs alongside it within half a cell (a lantern band under its brim
+   // outline) would merge with it in medial tracing and pull the contour inward; only lines that meet
+   // ink at their ends (a fold reaching a hem) extend it.
+   if(part.some(p=>adj(p,sw,sh,true).some(q=>mask.has(q)))){const r=Math.max(1,Math.floor(step/2));let near=0;for(const p of part){const x=p%sw,y=Math.floor(p/sw);let hit=false;for(let dy=-r;dy<=r&&!hit;dy++)for(let dx=-r;dx<=r&&!hit;dx++){const xx=x+dx,yy=y+dy;if(xx>=0&&yy>=0&&xx<sw&&yy<sh&&mask.has(yy*sw+xx))hit=true;}if(hit)near++;}
+    if(near*3>part.length)continue;}
    // A closed ring (a rivet, a buckle) is a shape, not a stand-alone line: gaps up to half a cell closed.
    if(enclosedPixels(part,sw,Math.floor(step/4))>=step*step/2)continue;
    for(const p of part){mask.add(p);strokePigment[p]=inkPigment;}standaloneLines.push({sourceBbox:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],pixels:part.length});}}

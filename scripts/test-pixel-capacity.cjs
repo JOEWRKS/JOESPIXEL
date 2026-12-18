@@ -110,6 +110,64 @@ if(require.main===module){
   assert.equal(dark.verdict,light.verdict);assert.equal(dark.heldShare,light.heldShare);
   assert.throws(()=>m.assertSeparation({...sep,polarity:'grey'}),/polarity/);
  });
+ test('a gap cell that is a thin feature\'s centre cell does not hold the gap',()=>{
+  // cell 8: thick feature rows 0-11, gap 12-20, thin 3 px line 21-23. Cell [16,24) is 5/8 gap, but the line's
+  // centre (row 22) is in it, so the line is drawn there: LIMIT. Moving the line to 24-26 frees the cell: FITS.
+  const m=require('./separation-capacity.cjs'),make=(a,b)=>{const im=new PNG({width:32,height:40});for(let y=0;y<40;y++)for(let x=0;x<32;x++){const i=(y*32+x)*4,d=y<12||(y>=a&&y<b);im.data[i]=im.data[i+1]=im.data[i+2]=d?0:255;im.data[i+3]=255;}return im;};
+  const s={id:'thin',observation:'thick part over a thin line',window:[0,0,32,40],axis:'vertical'};
+  assert.equal(m.measure(make(21,24),s,{cell:8}).verdict,'LIMIT');
+  assert.equal(m.measure(make(24,27),s,{cell:8}).verdict,'FITS');
+ });
+ test('a thin line missing inside an area-placed eye is belowCell, not absent; outside it stays absent',()=>{
+  // cell 8: thick band rows 0-11, gap 12-21, 2 px line 22-23 (no cell it fills by majority). The draft keeps only the band.
+  const m=require('./separation-capacity.cjs'),src=new PNG({width:32,height:40}),nat=new PNG({width:4,height:5});
+  for(let y=0;y<40;y++)for(let x=0;x<32;x++){const i=(y*32+x)*4,d=y<12||(y>=22&&y<24);src.data[i]=src.data[i+1]=src.data[i+2]=d?0:255;src.data[i+3]=255;}
+  for(let y=0;y<5;y++)for(let x=0;x<4;x++){const i=(y*4+x)*4,d=y<1;nat.data[i]=nat.data[i+1]=nat.data[i+2]=d?0:255;nat.data[i+3]=255;}
+  const s={id:'lid',observation:'thick lid over a thin lower lid',window:[0,0,32,40],axis:'vertical'},eye=[[0,0],[32,0],[32,40],[0,40]];
+  const out=m.survival(src,nat,s,{cell:8}),inEye=m.survival(src,nat,s,{cell:8},{areaPolygons:[eye]});
+  assert(out.absent>0&&out.belowCell===0);assert.equal(inEye.absent,0);assert.equal(inEye.belowCell,out.absent);
+  const contract={eyePolicy:{eyes:[{rect:[0,0,32,40],roles:[{family:'lid',geometry:'fill'}]},{rect:[40,0,8,8],roles:[{family:'lid',geometry:'stroke'}]}]}};
+  assert.equal(m.areaPlacedEyes(contract).length,1,'a stroke lid is drawn as a line, so its eye is not exempt');
+ });
+ test('an UNVERIFIED window says why: a window that crosses only one feature is no-crossing',()=>{
+  const m=require('./separation-capacity.cjs'),im=new PNG({width:32,height:32});
+  for(let y=0;y<32;y++)for(let x=0;x<32;x++){const i=(y*32+x)*4,d=x>=12&&x<20;im.data[i]=im.data[i+1]=im.data[i+2]=d?0:255;im.data[i+3]=255;}
+  const r=m.measure(im,{id:'one',observation:'one bar only',window:[0,0,32,32],axis:'horizontal'},{cell:8});
+  assert.equal(r.verdict,'UNVERIFIED');assert.match(r.reason,/^no-crossing/);
+  const two=new PNG({width:32,height:32});for(let y=0;y<32;y++)for(let x=0;x<32;x++){const i=(y*32+x)*4,d=x<8||x>=24;two.data[i]=two.data[i+1]=two.data[i+2]=d?0:255;two.data[i+3]=255;}
+  const f=m.measure(two,{id:'two',observation:'two bars',window:[0,0,32,32],axis:'horizontal'},{cell:8});assert.equal(f.verdict,'FITS');assert.equal(f.reason,undefined);
+ });
+ test('every formPolicy region and the stage-4 mouthRegion are covered; visible eyes need a mouthRegion',()=>{
+  const m=require('./separation-capacity.cjs'),w=require('./run-pixel-workflow.cjs');
+  const sel={separations:[],selectedId:'c',candidates:[{id:'c',grid:{cell:3,origin:[0,0]}}]},stages=[0,0,0,{selection:sel}];
+  const contract={scale:3,eyePolicy:{visibility:'visible',eyes:[{name:'left',rect:[2,2,4,4]}]},formPolicy:{features:[{name:'frown',sourceRegion:[4,14,8,3]}]},stageChecks:{stages}};
+  assert.deepEqual(m.coverageRegions(contract).map(r=>r.name),['eye-left','frown'],'a mouth named frown is covered');
+  sel.mouthRegion=[4,14,8,3];assert.deepEqual(m.coverageRegions(contract).map(r=>r.name),['eye-left','frown'],'same rect is not counted twice');
+  sel.mouthRegion=[6,18,6,3];assert.deepEqual(m.coverageRegions(contract).map(r=>r.name),['eye-left','frown','mouth-region']);
+  const blank=new PNG({width:24,height:24});blank.data.fill(255);
+  delete sel.mouthRegion;assert.throws(()=>w.separationCoverageGate(contract,blank),/mouthRegion/);
+  sel.mouthRegion=[6,18,6,3];w.separationCoverageGate(contract,blank);
+  w.separationCoverageGate({...contract,eyePolicy:{visibility:'not-visible'}},blank);
+  const lens={...contract,outlinePolicy:{overlayObjects:[{material:'gold',color:'#DAAD62',width:2,paths:[{points:[[8,2],[14,2],[14,8],[8,8]],closed:true}],observation:'x'}]}};
+  assert.throws(()=>w.separationCoverageGate(lens,blank),/separationRims/);
+  sel.separationRims=m.rimsOf(lens);w.separationCoverageGate(lens,blank);delete sel.separationRims;
+  const inked=new PNG({width:24,height:24});inked.data.fill(255);inked.data.set([30,20,10,255],(2*24+8)*4);
+  const solid=m.solidSource(inked,m.rimsOf(lens));assert.deepEqual([...solid.data.subarray((2*24+11)*4,(2*24+11)*4+3)],[30,20,10],'the band takes the rim\'s darkest ink, not pure black');assert.equal(inked.data[(2*24+11)*4],255,'the source itself is not changed');
+  const nat=new PNG({width:8,height:8});nat.data.fill(255);nat.data.set([0xDA,0xAD,0x62,255],(0*8+4)*4);nat.data.set([0xDA,0xAD,0x62,255],(7*8+7)*4);
+  const sn=m.solidNative(nat,m.rimsOf(lens),{cell:3});assert.equal(sn.data[(0*8+4)*4],0,'rim-coloured cell on the path turns solid');assert.equal(sn.data[(7*8+7)*4],0xDA,'same colour away from the path stays');
+ });
+ test('a lens rim is a coverage region and counts as one dark line',()=>{
+  // 48x48, cell 4: a square rim (ink 1px, gold 2px, ink 1px) around [12,12]-[35,35]; optionally a dark bar right of it.
+  const m=require('./separation-capacity.cjs'),img=bar=>{const b=new PNG({width:48,height:48});b.data.fill(255);
+   for(let y=0;y<48;y++)for(let x=0;x<48;x++){const d=Math.min(Math.abs(x-12),Math.abs(x-35),Math.abs(y-12),Math.abs(y-35)),inBox=x>=10&&x<=37&&y>=10&&y<=37,ring=inBox&&!(x>=14&&x<=33&&y>=14&&y<=33);
+    if(ring)b.data.set(d===2||x===10||x===37||y===10||y===37||x===14||x===33||y===14||y===33?[20,20,20,255]:[218,173,98,255],(y*48+x)*4);
+    if(bar&&x>=40&&x<42&&y>=14&&y<34)b.data.set([20,20,20,255],(y*48+x)*4);}return b;};
+  const contract={outlinePolicy:{overlayObjects:[{material:'gold',color:'#DAAD62',width:5,paths:[{points:[[12,12],[35,12],[35,35],[12,35]],closed:true}],observation:'x'}]}};
+  const regions=m.coverageRegions(contract);assert.equal(regions.length,1);assert.equal(regions[0].name,'overlay-gold-0');
+  const plain=m.coverage(img(false),regions,[],{cell:4});assert.deepEqual(plain.map(r=>r.status),['EMPTY','EMPTY','EMPTY','EMPTY'],'ink-gold-ink alone is one line, not two neighbours');
+  const withBar=m.coverage(img(true),regions,[],{cell:4});assert.equal(withBar.find(r=>r.side==='right').status,'MISSING');
+  const covered=m.coverage(img(true),regions,[{id:'rim-bar',axis:'horizontal',window:[30,16,14,12]}],{cell:4});assert.equal(covered.find(r=>r.side==='right').status,'COVERED');
+ });
  test('coverage requires a declared separation on each side with a dark neighbour',()=>{
   // 24x24, cell 3: a dark eye box rows 10-15 cols 6-17, a brow bar rows 5-7 above it; nothing else.
   const m=require('./separation-capacity.cjs'),b=new PNG({width:24,height:24});b.data.fill(255);
@@ -124,6 +182,10 @@ if(require.main===module){
   const contract={scale:3,eyePolicy:{visibility:'visible',eyes:[{name:'left',rect:[6,10,12,6]}]},stageChecks:{stages:[0,0,0,{selection:{separations:[across],selectedId:'c',candidates:[{id:'c',grid:{cell:3,origin:[0,0]}}]}}]}};
   const p=m.decisionPacket(contract,b);assert.equal(p.missingSides,0);assert.deepEqual(p.pairs.map(q=>q.verdict),[m.measure(b,across,g).verdict]);
   assert.match(m.packetMarkdown(p),/eye-left above \| COVERED/);
+  assert.equal(p.pairs[0].verdict,'LIMIT');assert.equal(p.pairs[0].polarity,'light-gap');
+  const fc=p.pairs[0].fitsAtCell;assert(fc<3);
+  if(12<=8*fc){const [bx,by,bw,bh]=p.crop.box;assert.deepEqual([bw,bh],[8*fc,8*fc]);assert(bx<=6&&by<=3&&bx+bw>=18&&by+bh>=13,'crop holds the pair window');assert.match(m.packetMarkdown(p),/Crop option: source box/);}
+  else{assert.equal(p.crop.box,null);assert.match(m.packetMarkdown(p),/Crop option: none/);}
  });
  test('design execution reads stage three snapshot',()=>assert.equal(gate.assertExecution(make(),'measured',{sampling:'measured-cell-centers'}).status,'MATCH'));
  test('failed capacity blocks production before artifact creation',()=>{
